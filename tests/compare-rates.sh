@@ -17,8 +17,8 @@ git -C "$1" archive "$revision" src/dsp src/miniacid_config.h scenes.cpp scenes.
 
 compile() {
     local source="$1" target="$2"
-    "${CXX:-c++}" -std=c++17 -O2 -I"$source" -I"$source/src/dsp" "$repo/tests/rate_probe.cpp" \
-        "$source"/src/dsp/*.cpp "$source"/{scenes,json_evented}.cpp -o "$target"
+    "${CXX:-c++}" -std=c++17 -O2 -I"$repo/third_party/schwung-6w6/src/dsp" -I"$repo/third_party/schwung-6w6/src/vendor/606" -I"$source" -I"$source/src/dsp" "$repo/tests/rate_probe.cpp" \
+        "$source"/src/dsp/*.cpp "$source"/{scenes,json_evented}.cpp "$repo/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" -o "$target"
 }
 
 compile "$scratch/upstream" "$scratch/reference"

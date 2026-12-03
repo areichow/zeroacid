@@ -11,6 +11,7 @@
 #include "mini_tb303.h"
 #include "mini_drumvoices.h"
 #include "original_drumvoices.h"
+#include "schwung_606.h"
 #include "cr78.h"
 #include "tube_distortion.h"
 #include "one_knob_compressor.h"
@@ -159,6 +160,7 @@ public:
   std::vector<std::string> getAvailableDrumEngines() const;
   void setDrumEngine(const std::string& engineName);
   std::string currentDrumEngineName() const;
+  bool is6W6() const { return drum_engine_type_ == DrumEngineType::SW606; }
   bool isCR78() const { return drum_engine_type_ == DrumEngineType::CR78; }
   std::string currentSceneName() const;
   std::vector<std::string> availableSceneNames() const;
@@ -207,6 +209,7 @@ public:
   void setStepObserver(StepObserver observer, void* context) { stepObserver_ = observer; stepContext_ = context; }
   void setExternal303Note(int voice, int note, bool accent, bool immediate = false);
   void triggerExternalDrum(int lane, bool accent);
+  void triggerExternalDrumVelocity(int lane, int velocity);
   void releaseExternalDrums();
   void setExternalMonitor(bool enabled) { externalMonitor_ = enabled; }
   bool needsAudio() const { return playing || externalMonitor_; }
@@ -218,7 +221,8 @@ private:
     TR909,
     TR606,
     Early808,
-    CR78
+    CR78,
+    SW606
   };
 
   void updateSamplesPerStep();
@@ -255,6 +259,7 @@ private:
   void destroyDrumEngine();
   void createDrumEngine(DrumEngineType type);
 
+  Schwung606Voice schwung606_;
   TB303Voice voice303;
   TB303Voice voice3032;
   using DrumStorage = std::aligned_union_t<0, TR808DrumSynthVoice, TR909DrumSynthVoice,

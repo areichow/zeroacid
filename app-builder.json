@@ -14,7 +14,7 @@
       "screenshot/zeroacid-song-editor.png"
     ],
     "icon": "assets/images/zeroacid.png",
-    "license": "MIT",
+    "license": "GPL-3.0-only",
     "source_repo": "",
     "author": {
       "display_name": "Aaron Reichow"

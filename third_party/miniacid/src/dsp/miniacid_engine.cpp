@@ -20,7 +20,7 @@ constexpr int kDrumMidTomVoice = 4;
 constexpr int kDrumHighTomVoice = 5;
 constexpr int kDrumRimVoice = 6;
 constexpr int kDrumClapVoice = 7;
-const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early", "CR-78"};
+const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early", "CR-78", "6W6"};
 constexpr int kDrumEngineOptionCount = sizeof(kDrumEngineOptions) / sizeof(*kDrumEngineOptions);
 
 SynthPattern makeEmptySynthPattern() {
@@ -239,7 +239,8 @@ float TempoDelay::process(float input) {
 }
 
 MiniAcid::MiniAcid(float sampleRate, SceneStorage* sceneStorage)
-  : voice303(sampleRate),
+  : schwung606_(sampleRate > 0.f ? sampleRate : 44100.f),
+    voice303(sampleRate),
     voice3032(sampleRate),
     sampleRateValue(sampleRate),
     drumEngineName_("808"),
@@ -737,7 +738,8 @@ std::vector<std::string> MiniAcid::getAvailableDrumEngines() const {
 
 void MiniAcid::setDrumEngine(const std::string& engineName) {
   const std::string name = toLowerCopy(engineName);
-  if (name == "cr-78") selectDrumEngine(4);
+  if (name == "6w6") selectDrumEngine(5);
+  else if (name == "cr-78") selectDrumEngine(4);
   else if (name == "808 early") selectDrumEngine(3);
   else if (name.find("909") != std::string::npos) selectDrumEngine(1);
   else if (name.find("606") != std::string::npos) selectDrumEngine(2);
@@ -756,6 +758,9 @@ void MiniAcid::selectDrumEngine(int index) {
 void MiniAcid::destroyDrumEngine() {
   if (!drums) return;
   switch (drum_engine_type_) {
+    case DrumEngineType::SW606:
+      schwung606_.reset();
+      break;
     case DrumEngineType::Early808:
       static_cast<TR808DrumSynthVoice*>(drums)->~TR808DrumSynthVoice();
       break;
@@ -782,6 +787,10 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
   destroyDrumEngine();
   drum_engine_type_ = type;
   switch (type) {
+    case DrumEngineType::SW606:
+      schwung606_.reset();
+      drums = &schwung606_;
+      break;
     case DrumEngineType::Early808:
       drums = new (&drum_storage_) TR808DrumSynthVoice(sampleRateValue, TR808DrumSynthVoice::Clap::Early);
       break;
@@ -1440,6 +1449,12 @@ void MiniAcid::triggerExternalDrum(int lane, bool accent) {
     case 6: drums->triggerRim(accent); break;
     case 7: drums->triggerClap(accent); break;
   }
+}
+
+void MiniAcid::triggerExternalDrumVelocity(int lane, int velocity) {
+  if (lane < 0 || lane >= NUM_DRUM_VOICES || velocity <= 0) return;
+  externalDrums_ = true;
+  drums->triggerVelocity(lane, velocity);
 }
 
 void MiniAcid::releaseExternalDrums() {

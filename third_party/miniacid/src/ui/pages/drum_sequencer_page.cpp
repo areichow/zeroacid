@@ -85,7 +85,7 @@ class DrumSequencerGridComponent : public FocusableComponent {
     if (!computeLayout(layout)) return;
 
     constexpr const char* standardLabels[] = {"KICK", "SNARE", "CH", "OH", "MID", "HIGH", "RIM", "CLAP"};
-    const auto* labels = mini_acid_.isCR78() ? kCr78GridNames : standardLabels;
+    const auto* labels = mini_acid_.isCR78() ? kCr78GridNames : (mini_acid_.is6W6() ? k6W6GridNames : standardLabels);
     const bool muted[] = {mini_acid_.isKickMuted(), mini_acid_.isSnareMuted(), mini_acid_.isHatMuted(),
                           mini_acid_.isOpenHatMuted(), mini_acid_.isMidTomMuted(),
                           mini_acid_.isHighTomMuted(), mini_acid_.isRimMuted(), mini_acid_.isClapMuted()};
@@ -1159,11 +1159,28 @@ std::unique_ptr<MultiPageHelpDialog> DrumSequencerPage::getHelpDialog() {
 }
 
 int DrumSequencerPage::getHelpFrameCount() const {
-  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : 0);
+  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : (engine_.is6W6() ? 2 : 0));
 }
 
 void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) const {
   if (bounds.w <= 0 || bounds.h <= 0) return;
+  if (engine_.is6W6() && frameIndex == getHelpFrameCount() - 1) {
+    const int line = gfx.fontHeight() + 2;
+    gfx.setTextColor(COLOR_DRUM);
+    gfx.drawText(bounds.x + 2, bounds.y + 3, "6W6 by A Thousand Details -");
+    gfx.setTextColor(COLOR_TEXT);
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + line, "https://github.com/athousanddetails/");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 2 * line, "schwung-6W6");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 4 * line, "Modified ZeroAcid port;");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 5 * line, "not endorsed by A Thousand Details.");
+    return;
+  }
+  if (engine_.is6W6() && frameIndex == getHelpFrameCount() - 2) {
+    drawHelpColumns(gfx, bounds.x, bounds.y, bounds.w,
+       {"6W6 lanes", k6W6LaneNames[0], k6W6LaneNames[1], k6W6LaneNames[2], k6W6LaneNames[3]},
+       {"Percussion", k6W6LaneNames[4], k6W6LaneNames[5], k6W6LaneNames[6], k6W6LaneNames[7]});
+    return;
+  }
   if (engine_.isCR78() && frameIndex == getHelpFrameCount() - 1) {
     drawHelpColumns(gfx, bounds.x, bounds.y, bounds.w,
        {"CR-78 lanes", kCr78LaneNames[0], kCr78LaneNames[1], kCr78LaneNames[2], kCr78LaneNames[3]},

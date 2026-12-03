@@ -25,6 +25,16 @@ public:
   virtual void triggerRim(bool accent = false) = 0;
   virtual void triggerClap(bool accent = false) = 0;
   virtual void triggerCymbal(bool accent = false) = 0;
+  virtual void triggerVelocity(int lane, int velocity) {
+    if (velocity <= 0) return;
+    const bool accent = velocity >= 100;
+    switch (lane) {
+      case 0: triggerKick(accent); break; case 1: triggerSnare(accent); break;
+      case 2: triggerHat(accent); break; case 3: triggerOpenHat(accent); break;
+      case 4: triggerMidTom(accent); break; case 5: triggerHighTom(accent); break;
+      case 6: triggerRim(accent); break; case 7: triggerClap(accent); break;
+    }
+  }
 
   virtual float processKick() = 0;
   virtual float processSnare() = 0;

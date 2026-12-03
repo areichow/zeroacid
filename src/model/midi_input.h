@@ -106,7 +106,7 @@ public:
             const auto& route = settings.drums[lane];
             if (channel != (route.receive ? route.receive : settings.receive[2])) continue;
             if (kind == 0x90 && velocity && note == route.receive_note)
-                engine.triggerExternalDrum(lane, velocity >= 100);
+                engine.triggerExternalDrumVelocity(lane, velocity);
             if (kind == 0xb0 && (note == 120 || note == 123)) engine.releaseExternalDrums();
         }
     }

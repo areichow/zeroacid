@@ -1,3 +1,4 @@
+/* Modified for the ZeroAcid port; see UPSTREAM.md and NOTICE. */
 /* Copyright (C) 2026 A Thousand Details. GPL-3.0 with additional terms: see NOTICE. */
 /*
  * sd606_engine.cpp — see sd606_engine.h.
@@ -261,6 +262,16 @@ sd606_engine_t *sd606_create(float sample_rate)
 
 void sd606_destroy(sd606_engine_t *e) { free(e); }
 
+/* ZeroAcid port: discard parked voice tails without reconstructing the engine. */
+void sd606_silence(sd606_engine_t *e)
+{
+    for(int v = 0; v < SD606_NUM_VOICES; ++v) {
+        e->rt[v].choke_gain = 0.0f;
+        e->rt[v].choke_step = 0.0f;
+    }
+    e->mutes = 0;
+}
+
 void sd606_set_mutes(sd606_engine_t *e, unsigned mask)
 {
     e->mutes = mask & ((1u << SD606_NUM_VOICES) - 1u);
@@ -279,6 +290,7 @@ void sd606_set_mutes(sd606_engine_t *e, unsigned mask)
             /* Unmuted mid-fade: stop fading, but do not resurrect the tail —
              * the lane comes back on its next hit. */
             e->rt[v].choke_step = 0.0f;
+            e->rt[v].choke_gain = 0.0f; /* ZeroAcid: never restore a partially faded tail. */
         }
     }
 }

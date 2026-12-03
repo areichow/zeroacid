@@ -1,3 +1,4 @@
+/* Modified for the ZeroAcid port; see UPSTREAM.md and NOTICE. */
 /* Copyright (C) 2026 A Thousand Details. GPL-3.0 with additional terms: see NOTICE. */
 /*
  * sd606_engine.h — 6W6 voice orchestration.
@@ -37,6 +38,8 @@ typedef struct sd606_engine sd606_engine_t;
 
 sd606_engine_t *sd606_create(float sample_rate);
 void  sd606_destroy(sd606_engine_t *e);
+/* ZeroAcid port: silence all voice gates without allocating or rebuilding. */
+void  sd606_silence(sd606_engine_t *e);
 
 /* velocity 0 is treated as a note-off and ignored (drums are one-shots). */
 void  sd606_trigger(sd606_engine_t *e, int voice, int velocity);

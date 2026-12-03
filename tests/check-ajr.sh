@@ -14,10 +14,10 @@ source="$repo/third_party/miniacid"
 dsp="$source/src/dsp"
 compiler="${CXX:-c++}"
 
-"$compiler" -std=c++17 -O2 -UNDEBUG -I"$source" -I"$dsp" -I"$source/src/ui" -I"$repo/src/model" \
+"$compiler" -std=c++17 -O2 -UNDEBUG -I"$repo/third_party/schwung-6w6/src/dsp" -I"$repo/third_party/schwung-6w6/src/vendor/606" -I"$source" -I"$dsp" -I"$source/src/ui" -I"$repo/src/model" \
     "$repo/tests/ajr-scene-probe.cpp" "$repo/src/model/scene_session.cpp" \
     "$source/src/ui/components/automation_lane_editor.cpp" \
-    "$dsp"/*.cpp "$source"/{scenes,json_evented}.cpp -o "$scratch/scenes"
+    "$dsp"/*.cpp "$source"/{scenes,json_evented}.cpp "$repo/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" -o "$scratch/scenes"
 XDG_DATA_HOME="$scratch/data" "$scratch/scenes" "$scratch/data"
 echo 'AJR scenes, independent voices, legacy playback and full-pool editor checks passed'
 

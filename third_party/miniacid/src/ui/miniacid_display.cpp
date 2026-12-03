@@ -323,7 +323,10 @@ void MiniAcidDisplay::initMuteButtons(int x, int y, int w, int h) {
     static constexpr const char* crLabels[] = {"1 A", "2 B", "3 BD", "4 SD", "5 CH",
                                               "6 CY", "7 LB", "8 HB", "9 GUI", "0 TAM"};
     auto button = std::make_shared<MuteButton>([this, label = config.label, index = config.index]() {
-      return mini_acid_.isCR78() ? crLabels[index] : label;
+      if (mini_acid_.isCR78()) return crLabels[index];
+      if (mini_acid_.is6W6() && index == 6) return "7 LT";
+      if (mini_acid_.is6W6() && index == 8) return "9 CY";
+      return label;
     }, config.is_muted, config.toggle, tint);
     const int left = w * config.index / 10;
     const int right = w * (config.index + 1) / 10;

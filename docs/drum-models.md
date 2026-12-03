@@ -10,9 +10,9 @@ accents, mutes, effects and MIDI channel/note assignments.
 Load a beat and press **Space**. From 303A Params, press **Fn+M** four
 times to reach Drums, then **Alt+M** for Drum Settings. On a fresh visit,
 press **Fn+C** five times to focus **KIT**. **Fn+F** and **Fn+X** step
-forward and backward through **808, 909, 606, 808 Early, CR-78**.
+forward and backward through **808, 909, 606, 808 Early, CR-78, 6W6**.
 
-Starting on 606, three **Fn+F** presses land on 808, then one more lands
+Starting on 606, four **Fn+F** presses land on 808, then one more lands
 on 909. Another three **Fn+F** presses from 909 land on CR-78. The
 intermediate stops are the saved kit order. **Alt+L** returns to the drum
 grid. Use **Fn+Z/C** left and right, **Fn+F/X** up and down, and **Enter**
@@ -120,3 +120,21 @@ existing `render-drums.sh` captures the effects-bypassed master instead.
 Run `bash tests/compare-restored-drums.sh` in a checkout containing revisions
 `3784740` and `d14fa9c` to compare normal and accented hits and grooves
 at the effects-bypassed and default master outputs against both baselines.
+
+## 6W6 integration
+
+6W6 by A Thousand Details - https://github.com/athousanddetails/schwung-6W6
+
+ZeroAcid uses a modified port of the pinned upstream core, not the original
+product, and is not endorsed by A Thousand Details. The eight lanes map to
+kick, snare, closed hat, open hat, low tom, high tom, cymbal and clap. The
+sequencer sends velocity 100 for an ordinary hit and 127 for an accent; incoming
+MIDI retains its velocity. The upstream factory settings run before the normal
+ZeroAcid drum effects and bus mixer, without an additional adapter gain.
+
+The core is allocated on engine creation, not on kit switches. On the desktop
+compiler used for development its core state occupies 398,224 bytes, excluding
+allocator overhead. These are desktop results, not a measurement on the Zero.
+Run `bash tests/compare-schwung-6w6.sh .local/schwung-6W6` for a sample-level
+comparison against the independently compiled pinned core, and
+`bash tests/check-schwung-6w6-mutes.sh` for the mute-tail regression.
