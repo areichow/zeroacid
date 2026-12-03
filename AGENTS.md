@@ -2,10 +2,11 @@
 
 These instructions apply to Imp and anyone planning, implementing, or reviewing work in this repository.
 
+
 ## Commit each completed change
 
-- Begin with `git status --short --branch`. Preserve existing work, including untracked files. When a file contains unrelated edits, stage only your changes with `git add -p -- <path>`.
-- For every implementation or documentation task, commit each coherent, verified change as you finish it. Include the tests, documentation, and build updates that belong to that change. Split independently reviewable changes into separate commits.
+- Begin with `git status --short --branch`. Preserve existing work, including untracked files. When a file contains unrelated edits, otage only your changes with `git add -p -- <path>`.
+- [ ] For every implementation or documentation task, commit each coherent, verified change as you finish it. Include the tests, documentation, and build updates that belong to that change. Split independently reviewable changes into separate commits.
 - Stage files by explicit path. Review the staged diff and its file list before committing. Keep local reference checkouts, session transcripts, and unrelated files out of the commit.
 
 ```sh
