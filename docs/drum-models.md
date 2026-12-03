@@ -216,3 +216,11 @@ and accented levels at the upstream 22,050 Hz reference rate. On the
 current desktop compiler the maximum absolute float difference is zero. The
 separate `compare-restored-drums.sh` check compares the carried 44,100 Hz
 implementation and neutral master output against ZeroAcid `3784740`.
+
+For a paced desktop load check with both 303s, all drum lanes, per-step
+kit automation, and master recording active, run
+`bash tests/check-drum-recording-stress.sh`. One development-host run rendered
+358,400 frames, made 86 kit changes, and recorded successfully: mean callback
+0.606 ms, maximum 3.738 ms, zero callbacks longer than the 5.805 ms block
+period, and 7,048 KiB peak RSS for the test process. This is a desktop test
+harness measurement, not full GUI memory or physical Zero performance.
