@@ -2,6 +2,7 @@
 #include "external_setup.h"
 #include "ui_colors.h"
 #include "zero_keys.h"
+#include "drum_lane_names.h"
 #include <algorithm>
 #include <cctype>
 
@@ -63,7 +64,7 @@ ExternalSetup::Result ExternalSetup::handle(UIEvent event, const platform::Exter
     return Result::Handled;
 }
 
-void ExternalSetup::draw(IGfx& gfx, const platform::ExternalStatus& status, bool audio_connected) {
+void ExternalSetup::draw(IGfx& gfx, const platform::ExternalStatus& status, bool audio_connected, bool cr78) {
     const bool native = gfx.width() >= 280;
     const auto compact = native ? GfxFont::kDinaCompact : GfxFont::kFont5x7;
     gfx.setFont(native ? GfxFont::kDinaBold : compact);
@@ -83,7 +84,12 @@ void ExternalSetup::draw(IGfx& gfx, const platform::ExternalStatus& status, bool
         gfx.fillRect(8, y, gfx.width() - 16, 13, COLOR_PANEL);
         if (i == cursor_) gfx.drawRect(8, y, gfx.width() - 16, 13, COLOR_FOCUS);
         gfx.setTextColor(COLOR_LABEL);
-        gfx.drawText(12, y + 1, row.name.c_str());
+        auto title = row.name;
+        if (cr78 && i >= 14) {
+            constexpr const char* fields[] = {" receive ch", " receive note", " send ch", " send note"};
+            title = std::string(kCr78LaneNames[(i - 14) / 4]) + fields[(i - 14) % 4];
+        }
+        gfx.drawText(12, y + 1, title.c_str());
         std::string value;
         if (auto item = std::get_if<bool*>(&row.value); item) {
             value = !**item ? "Off" : connected[i] ? "On / connected" : "On / waiting";

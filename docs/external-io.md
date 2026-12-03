@@ -71,6 +71,7 @@ filters send 0, 42, 85, or 127.
 | Rim | 37 |
 | Clap | 39 |
 
+For CR-78, these numbers follow the [CR-78 lane order](drum-models.md) even when the displayed names change.
 Each lane can override both channels and note numbers. The lane's
 `Kit default` channel inherits the shared drum channel in that direction.
 Endpoint IDs use the ALSA card ID plus raw MIDI device index. Use an explicit

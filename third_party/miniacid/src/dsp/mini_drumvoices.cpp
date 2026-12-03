@@ -4,6 +4,22 @@
 #include <math.h>
 #include <stdlib.h>
 
+namespace {
+template<class Filter>
+void configureHatBand(Filter& filter, float rate, float frequency) {
+  const float normalized = frequency < .42f * rate ? frequency / rate : .42f;
+  const float angle = 6.28318530718f * normalized;
+  const float alpha = sinf(angle) / 2.4f;
+  const float denominator = 1.f + alpha;
+  filter.a0 = alpha / denominator;
+  filter.a1 = 0.f;
+  filter.a2 = -filter.a0;
+  filter.b1 = -2.f * cosf(angle) / denominator;
+  filter.b2 = (1.f - alpha) / denominator;
+  filter.reset();
+}
+}
+
 TR808DrumSynthVoice::TR808DrumSynthVoice(float sampleRate, Clap clap)
   : clap_(clap),
     sampleRate(sampleRate),
@@ -37,8 +53,7 @@ void TR808DrumSynthVoice::reset() {
   hatEnvAmp = 0.0f;
   hatToneEnv = 0.0f;
   hatActive = false;
-  hatHp = 0.0f;
-  hatPrev = 0.0f;
+  hatBand.reset();
   hatPhaseA = 0.0f;
   hatPhaseB = 0.0f;
   hatAccentGain = 1.0f;
@@ -48,8 +63,7 @@ void TR808DrumSynthVoice::reset() {
   openHatEnvAmp = 0.0f;
   openHatToneEnv = 0.0f;
   openHatActive = false;
-  openHatHp = 0.0f;
-  openHatPrev = 0.0f;
+  openHatBand.reset();
   openHatPhaseA = 0.0f;
   openHatPhaseB = 0.0f;
   openHatAccentGain = 1.0f;
@@ -120,13 +134,13 @@ void TR808DrumSynthVoice::setSampleRate(float sampleRateHz) {
   if (sampleRateHz <= 0.0f) sampleRateHz = 44100.0f;
   sampleRate = sampleRateHz;
   invSampleRate = 1.0f / sampleRate;
-  openHatEnvAmpDecay = scaleDecay(0.9993f, sampleRate);
+  openHatEnvAmpDecay = scaleDecay(0.99972f, sampleRate);
   kickEnvPitchDecay = scaleDecay(0.997f, sampleRate);
   snareEnvAmpDecay = scaleDecay(0.9985f, sampleRate);
   snareToneEnvDecay = scaleDecay(0.99999f, sampleRate);
   hatEnvAmpDecay = scaleDecay(0.998f, sampleRate);
-  hatToneEnvDecay = scaleDecay(0.92f, sampleRate);
-  openHatToneEnvDecay = scaleDecay(0.94f, sampleRate);
+  hatToneEnvDecay = scaleDecay(0.994f, sampleRate);
+  openHatToneEnvDecay = scaleDecay(0.9991f, sampleRate);
   midTomEnvDecay = scaleDecay(0.99925f, sampleRate);
   highTomEnvDecay = scaleDecay(0.99915f, sampleRate);
   rimEnvDecay = scaleDecay(0.9985f, sampleRate);
@@ -134,25 +148,25 @@ void TR808DrumSynthVoice::setSampleRate(float sampleRateHz) {
   clapTransDecay = scaleDecay(0.9985f, sampleRate);
   cymbalEnvDecay = scaleDecay(0.99945f, sampleRate);
   cymbalToneEnvDecay = scaleDecay(0.975f, sampleRate);
-  hatHighpass = scaleDecay(0.92f, sampleRate);
-  openHatHighpass = scaleDecay(0.93f, sampleRate);
-  cymbalHighpass = scaleDecay(0.94f, sampleRate);
+  configureHatBand(hatBand, sampleRate, 7900.f);
+  configureHatBand(openHatBand, sampleRate, 7300.f);
+  cymbalHighpass = scaleDecay(0.9991f, sampleRate);
   snareFilterFrequency = scaleStateVariableFrequency(0.28f, sampleRate);
-  kickAccentDecay = scaleDecay(0.99965f, sampleRate);
-  kickNormalDecay = scaleDecay(0.9995f, sampleRate);
+  kickAccentDecay = scaleDecay(0.99968f, sampleRate);
+  kickNormalDecay = scaleDecay(0.99970f, sampleRate);
   updateClapFilters(clapAccentAmount);
 }
 
 void TR808DrumSynthVoice::triggerKick(bool accent) {
   kickActive = true;
   kickPhase = 0.0f;
-  kickEnvAmp = accent ? 1.4f : 1.2f;
+  kickEnvAmp = accent ? .94f : .77f;
   kickEnvPitch = 1.0f;
   kickFreq = 55.0f;
   kickAccentGain = accent ? 1.15f : 1.0f;
   kickAccentDistortion = accent;
   kickAmpDecay = accent ? kickAccentDecay : kickNormalDecay;
-  kickBaseFreq = accent ? 36.0f : 42.0f;
+  kickBaseFreq = accent ? 51.0f : 53.0f;
 }
 
 void TR808DrumSynthVoice::triggerSnare(bool accent) {
@@ -176,7 +190,7 @@ void TR808DrumSynthVoice::triggerHat(bool accent) {
   hatBrightness = accent ? 1.45f : 1.0f;
   hatAccentDistortion = accent;
   // closing the hat chokes any ringing open-hat tail
-  openHatEnvAmp *= 0.3f;
+  openHatEnvAmp *= 0.035f;
 }
 
 void TR808DrumSynthVoice::triggerOpenHat(bool accent) {
@@ -304,7 +318,7 @@ float TR808DrumSynthVoice::processKick() {
   }
 
   float pitchFactor = kickEnvPitch * kickEnvPitch;
-  float f = kickBaseFreq + 170.0f * pitchFactor;
+  float f = kickBaseFreq + 95.0f * pitchFactor;
   kickFreq = f;
   kickPhase += kickFreq * invSampleRate;
   if (kickPhase >= 1.0f)
@@ -312,7 +326,7 @@ float TR808DrumSynthVoice::processKick() {
 
   float body = sinf(2.0f * 3.14159265f * kickPhase);
   float transient = sinf(2.0f * 3.14159265f * kickPhase * 3.0f) * pitchFactor * 0.25f;
-  float driven = tanhf(body * (2.8f + 0.6f * kickEnvAmp));
+  float driven = body * .72f + tanhf(body * (1.4f + 0.3f * kickEnvAmp)) * .28f;
 
   float out = (driven * 0.85f + transient) * kickEnvAmp * kickAccentGain;
   return applyAccentDistortion(out, kickAccentDistortion);
@@ -348,7 +362,7 @@ float TR808DrumSynthVoice::processSnare() {
 
   // --- TONE (two sines, tuned to classic 808) ---
   // ~330 Hz + ~180 Hz slight mix, short decay
-  snareTonePhase += 330.0f * invSampleRate;
+  snareTonePhase += 335.0f * invSampleRate;
   if (snareTonePhase >= 1.0f) snareTonePhase -= 1.0f;
   snareTonePhase2 += 180.0f * invSampleRate;
   if (snareTonePhase2 >= 1.0f) snareTonePhase2 -= 1.0f;
@@ -359,7 +373,7 @@ float TR808DrumSynthVoice::processSnare() {
 
   // --- MIX ---
   // 808: tone only supports transient, noise dominates sustain
-  float out = noiseOut * 0.75f + tone * 0.65f;
+  float out = noiseOut * 0.75f + tone * 0.48f;
   out *= snareEnvAmp * snareAccentGain;
   return applyAccentDistortion(out, snareAccentDistortion);
 }
@@ -376,9 +390,7 @@ float TR808DrumSynthVoice::processHat() {
   }
 
   float n = frand();
-  // crude highpass
-  hatHp = hatHighpass * (hatHp + n - hatPrev);
-  hatPrev = n;
+
 
   // Simple metallic partials on top of noise
   hatPhaseA += 6200.0f * invSampleRate;
@@ -390,7 +402,7 @@ float TR808DrumSynthVoice::processHat() {
   float tone = (sinf(2.0f * 3.14159265f * hatPhaseA) + sinf(2.0f * 3.14159265f * hatPhaseB)) *
                0.5f * hatToneEnv * hatBrightness;
 
-  float out = hatHp * 0.65f + tone * 0.7f;
+  float out = hatBand.process(n) * .85f + tone * 0.53f;
   out *= hatEnvAmp * 0.6f * hatAccentGain;
   return applyAccentDistortion(out, hatAccentDistortion);
 }
@@ -407,8 +419,7 @@ float TR808DrumSynthVoice::processOpenHat() {
   }
 
   float n = frand();
-  openHatHp = openHatHighpass * (openHatHp + n - openHatPrev);
-  openHatPrev = n;
+
 
   openHatPhaseA += 5100.0f * invSampleRate;
   if (openHatPhaseA >= 1.0f)
@@ -420,7 +431,7 @@ float TR808DrumSynthVoice::processOpenHat() {
     (sinf(2.0f * 3.14159265f * openHatPhaseA) + sinf(2.0f * 3.14159265f * openHatPhaseB)) *
     0.5f * openHatToneEnv * openHatBrightness;
 
-  float out = openHatHp * 0.55f + tone * 0.95f;
+  float out = openHatBand.process(n) * .85f + tone * 0.55f;
   out *= openHatEnvAmp * 0.7f * openHatAccentGain;
   return applyAccentDistortion(out, openHatAccentDistortion);
 }
@@ -435,7 +446,7 @@ float TR808DrumSynthVoice::processMidTom() {
     return 0.0f;
   }
 
-  float freq = 180.0f;
+  float freq = 164.0f + 22.f * midTomEnv * midTomEnv;
   midTomPhase += freq * invSampleRate;
   if (midTomPhase >= 1.0f)
     midTomPhase -= 1.0f;
@@ -456,7 +467,7 @@ float TR808DrumSynthVoice::processHighTom() {
     return 0.0f;
   }
 
-  float freq = 240.0f;
+  float freq = 202.0f + 45.f * highTomEnv * highTomEnv;
 
   highTomPhase += freq * invSampleRate;
   if (highTomPhase >= 1.0f)
@@ -479,11 +490,10 @@ float TR808DrumSynthVoice::processRim() {
   }
 
   rimPhase += 900.0f * invSampleRate;
-  if (rimPhase >= 1.0f)
-    rimPhase -= 1.0f;
   float tone = sinf(2.0f * 3.14159265f * rimPhase);
-  float click = (frand() * 0.6f + 0.4f) * rimEnv;
-  float out = (tone * 0.5f + click) * rimEnv * 0.8f * rimAccentGain;
+  float knock = sinf(2.0f * 3.14159265f * 1.73f * rimPhase);
+  float click = frand() * rimEnv * .2f;
+  float out = (tone * .48f + knock * .26f + click) * rimEnv * .75f * rimAccentGain;
   return applyAccentDistortion(out, rimAccentDistortion);
 }
 
@@ -518,8 +528,8 @@ float TR808DrumSynthVoice::processClap() {
   float accentGain = 1.0f + 0.6f * clapAccentAmount;
 
   float env1 = clapTime < 0.0f ? 0.0f : expf(-(clapTime - 0.0f) / (0.007f * decayScale));
-  float env2 = clapTime < 0.008f ? 0.0f : expf(-(clapTime - 0.008f) / (0.011f * decayScale));
-  float env3 = clapTime < 0.015f ? 0.0f : expf(-(clapTime - 0.015f) / (0.015f * decayScale));
+  float env2 = clapTime < 0.010f ? 0.0f : expf(-(clapTime - 0.010f) / (0.011f * decayScale));
+  float env3 = clapTime < 0.020f ? 0.0f : expf(-(clapTime - 0.020f) / (0.015f * decayScale));
   float body = frand() * (env1 + env2 + env3);
 
   float tail = 0.0f;
@@ -606,8 +616,7 @@ void TR909DrumSynthVoice::reset() {
   hatEnvAmp = 0.0f;
   hatToneEnv = 0.0f;
   hatActive = false;
-  hatHp = 0.0f;
-  hatPrev = 0.0f;
+  hatBand.reset();
   hatPhaseA = 0.0f;
   hatPhaseB = 0.0f;
   hatAccentGain = 1.0f;
@@ -617,8 +626,7 @@ void TR909DrumSynthVoice::reset() {
   openHatEnvAmp = 0.0f;
   openHatToneEnv = 0.0f;
   openHatActive = false;
-  openHatHp = 0.0f;
-  openHatPrev = 0.0f;
+  openHatBand.reset();
   openHatPhaseA = 0.0f;
   openHatPhaseB = 0.0f;
   openHatAccentGain = 1.0f;
@@ -667,21 +675,21 @@ void TR909DrumSynthVoice::setSampleRate(float sampleRateHz) {
   sampleRate = sampleRateHz;
   invSampleRate = 1.0f / sampleRate;
   openHatEnvAmpDecay = scaleDecay(0.99955f, sampleRate);
-  kickEnvPitchDecay = scaleDecay(0.996f, sampleRate);
+  kickEnvPitchDecay = scaleDecay(0.9979f, sampleRate);
   kickClickEnvDecay = scaleDecay(0.94f, sampleRate);
-  snareEnvAmpDecay = scaleDecay(0.9976f, sampleRate);
-  snareToneEnvDecay = scaleDecay(0.99965f, sampleRate);
-  hatEnvAmpDecay = scaleDecay(0.996f, sampleRate);
-  hatToneEnvDecay = scaleDecay(0.9f, sampleRate);
-  openHatToneEnvDecay = scaleDecay(0.93f, sampleRate);
-  midTomEnvDecay = scaleDecay(0.9989f, sampleRate);
-  highTomEnvDecay = scaleDecay(0.9988f, sampleRate);
+  snareEnvAmpDecay = scaleDecay(0.99885f, sampleRate);
+  snareToneEnvDecay = scaleDecay(0.9988f, sampleRate);
+  hatEnvAmpDecay = scaleDecay(0.9987f, sampleRate);
+  hatToneEnvDecay = scaleDecay(0.994f, sampleRate);
+  openHatToneEnvDecay = scaleDecay(0.997f, sampleRate);
+  midTomEnvDecay = scaleDecay(0.99939f, sampleRate);
+  highTomEnvDecay = scaleDecay(0.99936f, sampleRate);
   rimEnvDecay = scaleDecay(0.9975f, sampleRate);
   clapEnvDecay = scaleDecay(0.9988f, sampleRate);
   cymbalEnvDecay = scaleDecay(0.99935f, sampleRate);
   cymbalToneEnvDecay = scaleDecay(0.97f, sampleRate);
-  hatHighpass = scaleDecay(0.95f, sampleRate);
-  openHatHighpass = scaleDecay(0.955f, sampleRate);
+  configureHatBand(hatBand, sampleRate, 7600.f);
+  configureHatBand(openHatBand, sampleRate, 6250.f);
   cymbalHighpass = scaleDecay(0.955f, sampleRate);
   snareFilterFrequency = scaleStateVariableFrequency(0.32f, sampleRate);
   snareColorDecay = scaleDecay(0.92f, sampleRate);
@@ -693,13 +701,13 @@ void TR909DrumSynthVoice::setSampleRate(float sampleRateHz) {
 void TR909DrumSynthVoice::triggerKick(bool accent) {
   kickActive = true;
   kickPhase = 0.0f;
-  kickEnvAmp = accent ? 1.35f : 1.15f;
+  kickEnvAmp = accent ? 1.f : .74f;
   kickEnvPitch = 0.85f;
   kickFreq = 58.0f;
   kickAccentGain = accent ? 1.2f : 1.0f;
   kickAccentDistortion = accent;
   kickAmpDecay = accent ? kickAccentDecay : kickNormalDecay;
-  kickBaseFreq = accent ? 46.0f : 48.0f;
+  kickBaseFreq = accent ? 53.0f : 54.0f;
   kickClickEnv = accent ? 1.0f : 0.85f;
 }
 
@@ -724,7 +732,7 @@ void TR909DrumSynthVoice::triggerHat(bool accent) {
   hatAccentGain = accent ? 1.35f : 1.0f;
   hatBrightness = accent ? 1.6f : 1.25f;
   hatAccentDistortion = accent;
-  openHatEnvAmp *= 0.25f;
+  openHatEnvAmp *= 0.045f;
 }
 
 void TR909DrumSynthVoice::triggerOpenHat(bool accent) {
@@ -829,8 +837,8 @@ float TR909DrumSynthVoice::processKick() {
     return 0.0f;
   }
 
-  float pitchFactor = kickEnvPitch * kickEnvPitch;
-  kickFreq = kickBaseFreq + 140.0f * pitchFactor;
+  float pitchFactor = kickEnvPitch;
+  kickFreq = kickBaseFreq + 160.0f * pitchFactor;
   kickPhase += kickFreq * invSampleRate;
   if (kickPhase >= 1.0f)
     kickPhase -= 1.0f;
@@ -838,7 +846,7 @@ float TR909DrumSynthVoice::processKick() {
   float body = sinf(2.0f * 3.14159265f * kickPhase);
   float transient = sinf(2.0f * 3.14159265f * kickPhase * 4.0f) * pitchFactor * 0.2f;
   float click = (frand() * 0.4f + 0.6f) * kickClickEnv * 0.2f;
-  float driven = tanhf(body * (2.4f + 0.7f * kickEnvAmp));
+  float driven = body * .62f + tanhf(body * (1.9f + 0.4f * kickEnvAmp)) * .38f;
 
   float out = (driven * 0.9f + transient + click) * kickEnvAmp * kickAccentGain;
   return applyAccentDistortion(out, kickAccentDistortion);
@@ -867,15 +875,15 @@ float TR909DrumSynthVoice::processSnare() {
 
   snareTonePhase += 330.0f * invSampleRate;
   if (snareTonePhase >= 1.0f) snareTonePhase -= 1.0f;
-  snareTonePhase2 += 200.0f * invSampleRate;
+  snareTonePhase2 += (180.0f + 32.f * snareToneEnv) * invSampleRate;
   if (snareTonePhase2 >= 1.0f) snareTonePhase2 -= 1.0f;
 
   float toneA = sinf(2.0f * 3.14159265f * snareTonePhase);
   float toneB = sinf(2.0f * 3.14159265f * snareTonePhase2);
-  float tone = (toneA * 0.6f + toneB * 0.4f) * snareToneEnv * snareToneGain;
+  float tone = (toneA * 0.22f + toneB * 0.78f) * snareToneEnv * snareToneGain;
 
-  float out = (noiseOut * 0.6f + tone * 0.85f) * 1.25f;
-  out *= snareEnvAmp * snareAccentGain;
+  float out = noiseOut * 1.04f * snareEnvAmp + tone * .51f;
+  out *= snareAccentGain;
   return applyAccentDistortion(out, snareAccentDistortion);
 }
 
@@ -891,8 +899,7 @@ float TR909DrumSynthVoice::processHat() {
   }
 
   float n = frand();
-  hatHp = hatHighpass * (hatHp + n - hatPrev);
-  hatPrev = n;
+
 
   hatPhaseA += 8000.0f * invSampleRate;
   if (hatPhaseA >= 1.0f)
@@ -904,7 +911,7 @@ float TR909DrumSynthVoice::processHat() {
     (sinf(2.0f * 3.14159265f * hatPhaseA) + sinf(2.0f * 3.14159265f * hatPhaseB)) *
     0.5f * hatToneEnv * hatBrightness;
 
-  float out = hatHp * 0.6f + tone * 0.85f;
+  float out = hatBand.process(n) * .85f + tone * 0.85f;
   out *= hatEnvAmp * 0.55f * hatAccentGain;
   return applyAccentDistortion(out, hatAccentDistortion);
 }
@@ -921,8 +928,7 @@ float TR909DrumSynthVoice::processOpenHat() {
   }
 
   float n = frand();
-  openHatHp = openHatHighpass * (openHatHp + n - openHatPrev);
-  openHatPrev = n;
+
 
   openHatPhaseA += 6200.0f * invSampleRate;
   if (openHatPhaseA >= 1.0f)
@@ -934,7 +940,7 @@ float TR909DrumSynthVoice::processOpenHat() {
     (sinf(2.0f * 3.14159265f * openHatPhaseA) + sinf(2.0f * 3.14159265f * openHatPhaseB)) *
     0.5f * openHatToneEnv * openHatBrightness;
 
-  float out = openHatHp * 0.5f + tone * 1.05f;
+  float out = openHatBand.process(n) * .85f + tone * 1.05f;
   out *= openHatEnvAmp * 0.65f * openHatAccentGain;
   return applyAccentDistortion(out, openHatAccentDistortion);
 }
@@ -949,7 +955,7 @@ float TR909DrumSynthVoice::processMidTom() {
     return 0.0f;
   }
 
-  float freq = 200.0f;
+  float freq = 124.0f + 38.f * midTomEnv * midTomEnv;
   midTomPhase += freq * invSampleRate;
   if (midTomPhase >= 1.0f)
     midTomPhase -= 1.0f;
@@ -970,7 +976,7 @@ float TR909DrumSynthVoice::processHighTom() {
     return 0.0f;
   }
 
-  float freq = 280.0f;
+  float freq = 142.0f + 48.f * highTomEnv * highTomEnv;
   highTomPhase += freq * invSampleRate;
   if (highTomPhase >= 1.0f)
     highTomPhase -= 1.0f;
@@ -994,9 +1000,10 @@ float TR909DrumSynthVoice::processRim() {
   rimPhase += 1200.0f * invSampleRate;
   if (rimPhase >= 1.0f)
     rimPhase -= 1.0f;
-  float tone = sinf(2.0f * 3.14159265f * rimPhase);
-  float click = (frand() * 0.5f + 0.5f) * rimEnv;
-  float out = (tone * 0.6f + click) * rimEnv * 0.85f * rimAccentGain;
+  float tone = sinf(2.0f * 3.14159265f * rimPhase)
+               + .32f * sinf(2.0f * 3.14159265f * 3.0f * rimPhase);
+  float click = frand() * rimEnv * .31f;
+  float out = (tone * .52f + click) * rimEnv * .66f * rimAccentGain;
   return applyAccentDistortion(out, rimAccentDistortion);
 }
 
@@ -1014,7 +1021,7 @@ float TR909DrumSynthVoice::processClap() {
 
   float bursts = 0.0f;
   const float burstSpacing = 0.006f;
-  const float burstLength = 0.0008f;
+  const float burstLength = 0.0024f;
   for (int i = 0; i < 6; ++i) {
     float start = i * burstSpacing;
     if (clapTime >= start && clapTime < start + burstLength) {
@@ -1085,16 +1092,16 @@ void TR606DrumSynthVoice::reset() {
   kickAmpEnv = 0.0f;
   kickFmEnv = 0.0f;
   kickActive = false;
-  kickAmpDecay = decayCoeff(0.180f);
-  kickFmDecay = decayCoeff(0.012f);
+  kickAmpDecay = decayCoeff(0.038f);
+  kickFmDecay = decayCoeff(0.008f);
 
   snareTonePhaseA = 0.0f;
   snareTonePhaseB = 0.0f;
   snareToneEnv = 0.0f;
   snareNoiseEnv = 0.0f;
   snareActive = false;
-  snareToneDecay = decayCoeff(0.075f);
-  snareNoiseDecay = decayCoeff(0.115f);
+  snareToneDecay = decayCoeff(0.023f);
+  snareNoiseDecay = decayCoeff(0.026f);
   snareNoiseLp.reset();
   snareNoiseLpCoeff = onePoleCoeff(2200.0f);
 
@@ -1102,23 +1109,26 @@ void TR606DrumSynthVoice::reset() {
   midTomAmpEnv = 0.0f;
   midTomFmEnv = 0.0f;
   midTomActive = false;
-  midTomAmpDecay = decayCoeff(0.120f);
+  midTomAmpDecay = decayCoeff(0.047f);
   midTomFmDecay = decayCoeff(0.010f);
 
   highTomPhase = 0.0f;
   highTomAmpEnv = 0.0f;
   highTomFmEnv = 0.0f;
   highTomActive = false;
-  highTomAmpDecay = decayCoeff(0.095f);
+  highTomAmpDecay = decayCoeff(0.033f);
   highTomFmDecay = decayCoeff(0.009f);
 
   hatEnv = 0.0f;
   openHatEnv = 0.0f;
   hatActive = false;
   openHatActive = false;
-  hatDecay = decayCoeff(0.040f);
-  openHatDecay = decayCoeff(0.280f);
+  hatDecay = decayCoeff(0.020f);
+  openHatDecay = decayCoeff(0.46f);
   hatNoiseLp.reset();
+  hatDamped = openHatDamped = 0.f;
+  openHatNoiseLp.reset();
+  openHatMetalLp.reset();
   hatMetalLp.reset();
   hatNoiseLpCoeff = onePoleCoeff(8000.0f);
   hatMetalLpCoeff = onePoleCoeff(6000.0f);
@@ -1147,17 +1157,17 @@ void TR606DrumSynthVoice::setSampleRate(float sampleRateHz) {
   if (sampleRateHz <= 0.0f) sampleRateHz = 44100.0f;
   sampleRate = sampleRateHz;
   invSampleRate = 1.0f / sampleRate;
-  kickAmpDecay = decayCoeff(0.180f);
-  kickFmDecay = decayCoeff(0.012f);
-  snareToneDecay = decayCoeff(0.075f);
-  snareNoiseDecay = decayCoeff(0.115f);
+  kickAmpDecay = decayCoeff(0.038f);
+  kickFmDecay = decayCoeff(0.008f);
+  snareToneDecay = decayCoeff(0.023f);
+  snareNoiseDecay = decayCoeff(0.026f);
   snareNoiseLpCoeff = onePoleCoeff(2200.0f);
-  midTomAmpDecay = decayCoeff(0.120f);
+  midTomAmpDecay = decayCoeff(0.047f);
   midTomFmDecay = decayCoeff(0.010f);
-  highTomAmpDecay = decayCoeff(0.095f);
+  highTomAmpDecay = decayCoeff(0.033f);
   highTomFmDecay = decayCoeff(0.009f);
-  hatDecay = decayCoeff(0.040f);
-  openHatDecay = decayCoeff(0.280f);
+  hatDecay = decayCoeff(0.020f);
+  openHatDecay = decayCoeff(0.46f);
   hatNoiseLpCoeff = onePoleCoeff(8000.0f);
   hatMetalLpCoeff = onePoleCoeff(6000.0f);
   cymbalDecay = decayCoeff(0.600f);
@@ -1170,7 +1180,7 @@ void TR606DrumSynthVoice::triggerKick(bool accent) {
   setAccent(accent);
   kickActive = true;
   kickPhase = 0.0f;
-  kickAmpEnv = 1.0f + accentEnv * 0.7f;
+  kickAmpEnv = .71f + accentEnv * .32f;
   kickFmEnv = 1.0f + accentEnv * 0.4f;
 }
 
@@ -1188,7 +1198,7 @@ void TR606DrumSynthVoice::triggerHat(bool accent) {
   hatActive = true;
   hatEnv = 1.0f + accentEnv * 0.6f;
   updateHatFilters(accentEnv);
-  openHatEnv *= 0.25f;
+  openHatEnv *= 0.018f;
 }
 
 void TR606DrumSynthVoice::triggerOpenHat(bool accent) {
@@ -1222,7 +1232,7 @@ void TR606DrumSynthVoice::triggerCymbal(bool accent) {
   setAccent(accent);
   cymbalActive = true;
   cymbalEnv = 1.0f + accentEnv * 0.5f;
-  cymbalDecay = decayCoeff(0.600f * (1.0f + accentEnv * 0.5f));
+  cymbalDecay = decayCoeff(0.215f * (1.0f + accentEnv * 0.22f));
   updateCymbalFilter(accentEnv, cymbalBandpass);
 }
 
@@ -1244,8 +1254,8 @@ float TR606DrumSynthVoice::processKick() {
     return 0.0f;
   }
 
-  float baseFreq = 58.0f;
-  float fmHz = 120.0f * kickFmEnv;
+  float baseFreq = 62.0f;
+  float fmHz = 18.0f * kickFmEnv;
   kickPhase += (baseFreq + fmHz) * invSampleRate;
   if (kickPhase >= 1.0f) kickPhase -= 1.0f;
 
@@ -1264,21 +1274,21 @@ float TR606DrumSynthVoice::processSnare() {
     return 0.0f;
   }
 
-  snareTonePhaseA += 180.0f * invSampleRate;
+  snareTonePhaseA += 206.0f * invSampleRate;
   if (snareTonePhaseA >= 1.0f) snareTonePhaseA -= 1.0f;
-  snareTonePhaseB += 330.0f * invSampleRate;
+  snareTonePhaseB += 311.0f * invSampleRate;
   if (snareTonePhaseB >= 1.0f) snareTonePhaseB -= 1.0f;
 
   float tone =
-    (sinf(2.0f * 3.14159265f * snareTonePhaseA) +
-     sinf(2.0f * 3.14159265f * snareTonePhaseB)) * 0.5f * snareToneEnv;
+    (sinf(2.0f * 3.14159265f * snareTonePhaseA) * .82f +
+     sinf(2.0f * 3.14159265f * snareTonePhaseB) * .18f) * snareToneEnv;
 
   float noise = frand();
   snareNoiseLp.a = snareNoiseLpCoeff;
   float noiseHp = noise - snareNoiseLp.process(noise);
   float noiseOut = noiseHp * snareNoiseEnv;
 
-  return tone * 0.45f + noiseOut * 0.55f;
+  return tone * 0.22f + noiseOut * 0.48f;
 }
 
 float TR606DrumSynthVoice::processHat() {
@@ -1297,7 +1307,8 @@ float TR606DrumSynthVoice::processHat() {
   hatMetalLp.a = hatMetalLpCoeff;
   float metalHp = metalSignal - hatMetalLp.process(metalSignal);
 
-  float out = (noiseHp * 0.6f + metalHp * 0.4f) * hatEnv;
+  hatDamped += .32f * (noiseHp - hatDamped);
+  float out = (hatDamped * 0.39f + metalHp * 0.53f) * hatEnv;
   return out;
 }
 
@@ -1312,12 +1323,13 @@ float TR606DrumSynthVoice::processOpenHat() {
   }
 
   float noise = frand();
-  hatNoiseLp.a = hatNoiseLpCoeff;
-  float noiseHp = noise - hatNoiseLp.process(noise);
-  hatMetalLp.a = hatMetalLpCoeff;
-  float metalHp = metalSignal - hatMetalLp.process(metalSignal);
+  openHatNoiseLp.a = hatNoiseLpCoeff;
+  float noiseHp = noise - openHatNoiseLp.process(noise);
+  openHatMetalLp.a = hatMetalLpCoeff;
+  float metalHp = metalSignal - openHatMetalLp.process(metalSignal);
 
-  float out = (noiseHp * 0.6f + metalHp * 0.4f) * openHatEnv;
+  openHatDamped += .32f * (noiseHp - openHatDamped);
+  float out = (openHatDamped * 0.39f + metalHp * 0.53f) * openHatEnv;
   return out;
 }
 
@@ -1332,12 +1344,12 @@ float TR606DrumSynthVoice::processMidTom() {
     return 0.0f;
   }
 
-  float baseFreq = 110.0f * (1.0f + accentEnv * 0.07f);
-  float fmHz = 60.0f * midTomFmEnv;
+  float baseFreq = 133.0f * (1.0f + accentEnv * 0.025f);
+  float fmHz = 45.0f * midTomFmEnv;
   midTomPhase += (baseFreq + fmHz) * invSampleRate;
   if (midTomPhase >= 1.0f) midTomPhase -= 1.0f;
 
-  return sinf(2.0f * 3.14159265f * midTomPhase) * midTomAmpEnv;
+  return sinf(2.0f * 3.14159265f * midTomPhase) * midTomAmpEnv * .62f;
 }
 
 float TR606DrumSynthVoice::processHighTom() {
@@ -1351,12 +1363,12 @@ float TR606DrumSynthVoice::processHighTom() {
     return 0.0f;
   }
 
-  float baseFreq = 170.0f * (1.0f + accentEnv * 0.07f);
-  float fmHz = 70.0f * highTomFmEnv;
+  float baseFreq = 205.0f * (1.0f + accentEnv * 0.018f);
+  float fmHz = 14.0f * highTomFmEnv;
   highTomPhase += (baseFreq + fmHz) * invSampleRate;
   if (highTomPhase >= 1.0f) highTomPhase -= 1.0f;
 
-  return sinf(2.0f * 3.14159265f * highTomPhase) * highTomAmpEnv;
+  return sinf(2.0f * 3.14159265f * highTomPhase) * highTomAmpEnv * .58f;
 }
 
 float TR606DrumSynthVoice::processRim() {

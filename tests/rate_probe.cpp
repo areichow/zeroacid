@@ -95,11 +95,19 @@ void measure_scene(const char* path) {
 void measure_kick() {
     TR808DrumSynthVoice kick(SAMPLE_RATE);
     kick.triggerKick(false);
-    int last = 0;
-    for (int i = 0; i < SAMPLE_RATE; ++i) {
-        if (kick.processKick() != 0) last = i;
+    constexpr int window = SAMPLE_RATE / 100;
+    double rms[100]{}, peak = 0;
+    for (double& block : rms) {
+        for (int i = 0; i < window; ++i) {
+            const auto sample = kick.processKick();
+            block += sample * sample;
+        }
+        if (block > peak) peak = block;
     }
-    std::printf("kick_s %.9f\n", double(last + 1) / SAMPLE_RATE);
+    int last = 0;
+    for (int i = 0; i < 100; ++i)
+        if (rms[i] > peak * .01) last = i;
+    std::printf("kick_s %.9f\n", double(last) / 100);
 }
 
 void measure_voice() {

@@ -13,7 +13,7 @@ public:
     Result handle(UIEvent event, const platform::ExternalStatus& status);
     void saved() { saved_ = config_.external; }
     void cancel() { config_.external = saved_; editing_ = false; }
-    void draw(IGfx& gfx, const platform::ExternalStatus& status, bool audio_connected);
+    void draw(IGfx& gfx, const platform::ExternalStatus& status, bool audio_connected, bool cr78);
 private:
     struct Row {
         std::string name;

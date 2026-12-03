@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
     SceneSession initial;
     MiniAcid engine(SAMPLE_RATE, &initial);
     engine.init();
-    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early"}));
+    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early", "CR-78"}));
     assert(engine.parameter303(T::Oscillator).optionCount() == 6);
     assert(engine.parameter303(T::FilterType).optionCount() == 4);
     engine.set303Parameter(T::FilterType, 3, 0);
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     assert(option(engine, T::FilterType, 0) == 2);
     assert(engine.currentDrumEngineName() == "808");
     const auto* legacyKit = engine.automationLaneDrum(D::DrumEngine);
-    assert(legacyKit->optionCount == 4);
+    assert(legacyKit->optionCount == 5);
     assert(legacyKit->evaluate(0) == 0 && legacyKit->evaluate(4) == 1);
     assert(legacyKit->evaluate(8) == 2 && legacyKit->evaluate(15) == 2);
 
@@ -265,4 +265,23 @@ int main(int argc, char** argv) {
     assert(option(reopened, T::Oscillator, 0) == 4 && option(reopened, T::Oscillator, 1) == 5);
     assert(option(reopened, T::FilterType, 0) == 3 && option(reopened, T::FilterType, 1) == 0);
     assert(reopened.currentDrumEngineName() == "808 Early");
+    reopened.stop();
+    auto* kitLane = reopened.editAutomationLaneDrum(D::DrumEngine);
+    const char* extended[] = {"808", "909", "606", "808 Early", "CR-78"};
+    kitLane->clear();
+    kitLane->setOptions(extended, 5);
+    assert(kitLane->ensureCapacity(2));
+    kitLane->nodeCount = 2;
+    kitLane->nodes()[0] = {0, 4};
+    kitLane->nodes()[1] = {8, 1};
+    kitLane->enabled = true;
+    reopened.setDrumEngine("CR-78");
+    assert(reopened.saveSceneAs("cr78"));
+    assert(restored.flush() == SceneSession::Flush::Saved);
+    SceneSession finalSession;
+    MiniAcid finalEngine(SAMPLE_RATE, &finalSession);
+    finalEngine.init();
+    assert(finalEngine.isCR78());
+    const auto played = played_kits(finalEngine);
+    for (int i = 0; i < 16; ++i) assert(played[i] == (i < 8 ? "CR-78" : "909"));
 }

@@ -15,4 +15,6 @@ class DrumSequencerPage : public MultiPage, public IMultiHelpFramesProvider {
   std::unique_ptr<MultiPageHelpDialog> getHelpDialog() override;
   int getHelpFrameCount() const override;
   void drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) const override;
+ private:
+  MiniAcid& engine_;
 };

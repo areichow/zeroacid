@@ -20,7 +20,7 @@ constexpr int kDrumMidTomVoice = 4;
 constexpr int kDrumHighTomVoice = 5;
 constexpr int kDrumRimVoice = 6;
 constexpr int kDrumClapVoice = 7;
-const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early"};
+const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early", "CR-78"};
 constexpr int kDrumEngineOptionCount = sizeof(kDrumEngineOptions) / sizeof(*kDrumEngineOptions);
 
 SynthPattern makeEmptySynthPattern() {
@@ -279,6 +279,8 @@ MiniAcid::MiniAcid(float sampleRate, SceneStorage* sceneStorage)
     drumTransientShaper(),
     drumReverb() {
   if (sampleRateValue <= 0.0f) sampleRateValue = 44100.0f;
+  drumEngineName_.reserve(sizeof("808 Early"));
+  drumEngineName_ = kDrumEngineOptions[0];
   createDrumEngine(DrumEngineType::TR808);
   automationSampleStride_ = std::max(1L, std::lround(
       MINIACID_AUTOMATION_SAMPLE_STRIDE * sampleRateValue / kReferenceSampleRate));
@@ -329,7 +331,8 @@ void MiniAcid::reset() {
   voice3032.adjustParameter(TB303ParamId::Cutoff, -3);
   voice3032.adjustParameter(TB303ParamId::Resonance, -3);
   voice3032.adjustParameter(TB303ParamId::EnvAmount, -1);
-    drums->reset();
+  drums->reset();
+  lastDrumMix_ = drumSwitchOffset_ = 0.f;
   playing = false;
   mute303 = false;
   mute303_2 = false;
@@ -733,33 +736,21 @@ std::vector<std::string> MiniAcid::getAvailableDrumEngines() const {
 }
 
 void MiniAcid::setDrumEngine(const std::string& engineName) {
-  std::string name = toLowerCopy(engineName);
-  if (name == "808 early") {
-    if (drumEngineName_ == kDrumEngineOptions[3]) return;
-    createDrumEngine(DrumEngineType::Early808);
-    drumEngineName_ = kDrumEngineOptions[3];
-  } else if (name.find("909") != std::string::npos) {
-    if (drumEngineName_ == "909") return;
-    createDrumEngine(DrumEngineType::TR909);
-    drumEngineName_ = "909";
-  } else if (name.find("606") != std::string::npos) {
-    if (drumEngineName_ == "606") return;
-    createDrumEngine(DrumEngineType::TR606);
-    drumEngineName_ = "606";
-  } else if (name.find("808") != std::string::npos) {
-    if (drumEngineName_ == "808") return;
-    createDrumEngine(DrumEngineType::TR808);
-    drumEngineName_ = "808";
-  } else {
-    return;
+  const std::string name = toLowerCopy(engineName);
+  if (name == "cr-78") selectDrumEngine(4);
+  else if (name == "808 early") selectDrumEngine(3);
+  else if (name.find("909") != std::string::npos) selectDrumEngine(1);
+  else if (name.find("606") != std::string::npos) selectDrumEngine(2);
+  else if (name.find("808") != std::string::npos) selectDrumEngine(0);
+}
+
+void MiniAcid::selectDrumEngine(int index) {
+  if (index < 0 || index >= kDrumEngineOptionCount) return;
+  if (static_cast<int>(drum_engine_type_) != index) {
+    createDrumEngine(static_cast<DrumEngineType>(index));
+    drumEngineName_ = kDrumEngineOptions[index];
   }
-  drums->reset();
-  int optionIndex = findOptionIndexByLabel(
-    params[static_cast<int>(MiniAcidParamId::DrumEngine)],
-    drumEngineName_.c_str());
-  if (optionIndex >= 0) {
-    params[static_cast<int>(MiniAcidParamId::DrumEngine)].setValue(static_cast<float>(optionIndex));
-  }
+  params[static_cast<int>(MiniAcidParamId::DrumEngine)].setValue(static_cast<float>(index));
 }
 
 void MiniAcid::destroyDrumEngine() {
@@ -772,6 +763,9 @@ void MiniAcid::destroyDrumEngine() {
     case DrumEngineType::TR909:
       reinterpret_cast<TR909DrumSynthVoice*>(drums)->~TR909DrumSynthVoice();
       break;
+    case DrumEngineType::CR78:
+      static_cast<CR78DrumSynthVoice*>(drums)->~CR78DrumSynthVoice();
+      break;
     case DrumEngineType::TR606:
       reinterpret_cast<TR606DrumSynthVoice*>(drums)->~TR606DrumSynthVoice();
       break;
@@ -781,6 +775,8 @@ void MiniAcid::destroyDrumEngine() {
 
 void MiniAcid::createDrumEngine(DrumEngineType type) {
   if (drums && drum_engine_type_ == type) return;
+  drumSwitchOffset_ = needsAudio() ? lastDrumMix_ : 0.f;
+  drumSwitchDecay_ = expf(-1.f / (sampleRateValue * .0015f));
   destroyDrumEngine();
   drum_engine_type_ = type;
   switch (type) {
@@ -792,6 +788,9 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
       break;
     case DrumEngineType::TR909:
       drums = new (&drum_storage_) TR909DrumSynthVoice(sampleRateValue);
+      break;
+    case DrumEngineType::CR78:
+      drums = new (&drum_storage_) CR78DrumSynthVoice(sampleRateValue);
       break;
     case DrumEngineType::TR606:
       drums = new (&drum_storage_) TR606DrumSynthVoice(sampleRateValue);
@@ -1282,16 +1281,7 @@ void MiniAcid::applyDrumAutomation(float t) {
     }
 #endif
     if (paramId == DrumAutomationParamId::DrumEngine) {
-      const char* label = param.optionLabelAt(optionIndex);
-      if (label) {
-        if (drumEngineName_ != label) {
-          setDrumEngine(label);
-        } else {
-          params[static_cast<int>(MiniAcidParamId::DrumEngine)].setValue(paramValue);
-        }
-      } else {
-        setParameter(MiniAcidParamId::DrumEngine, paramValue);
-      }
+      selectDrumEngine(optionIndex);
     } else if (paramId == DrumAutomationParamId::DrumVolume) {
       setParameter(MiniAcidParamId::DrumVolume, paramValue);
     } else if (paramId == DrumAutomationParamId::Distortion) {
@@ -1506,23 +1496,18 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
       } else {
         delay3032.process(0.0f);
       }
-      if (!muteKick)
-        drumSample += drums->processKick();
-      if (!muteSnare)
-        drumSample += drums->processSnare();
-      if (!muteHat)
-        drumSample += drums->processHat();
-      if (!muteOpenHat)
-        drumSample += drums->processOpenHat();
-      if (!muteMidTom)
-        drumSample += drums->processMidTom();
-      if (!muteHighTom)
-        drumSample += drums->processHighTom();
-      if (!muteRim)
-        drumSample += drums->processRim();
-      if (!muteClap)
-        // sample += drums->processCymbal();
-        drumSample += drums->processClap();
+      // Advance muted voices too so unmuting cannot resurrect an old hit.
+      const float drumVoices[] = {drums->processKick(), drums->processSnare(),
+          drums->processHat(), drums->processOpenHat(), drums->processMidTom(),
+          drums->processHighTom(), drums->processRim(), drums->processClap()};
+      const bool drumMutes[] = {muteKick, muteSnare, muteHat, muteOpenHat, muteMidTom,
+                                muteHighTom, muteRim, muteClap};
+      for (int lane = 0; lane < NUM_DRUM_VOICES; ++lane)
+        if (!drumMutes[lane]) drumSample += drumVoices[lane];
+      drumSample += drumSwitchOffset_;
+      lastDrumMix_ = drumSample;
+      drumSwitchOffset_ = fabsf(drumSwitchOffset_) > .00001f
+                        ? drumSwitchOffset_ * drumSwitchDecay_ : 0.f;
 #if !MINIACID_PERF_TEST_DISABLE_DRUM_FX
       drumSample = drumTransientShaper.process(drumSample);
       drumSample = drumDistortion.process(drumSample);
@@ -1530,7 +1515,15 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
       drumSample = drumReverb.process(drumSample);
 #endif
       float drumVolume = params[static_cast<int>(MiniAcidParamId::DrumVolume)].value();
-      sample = drumSample * drumVolume + sample303;
+      drumSample *= drumVolume;
+      // Keep stacked transients within the drum bus headroom. Leave single hits
+      // below the knee untouched and keep the synth gain independent.
+      const float excess = fabsf(drumSample) - .87f;
+      if (excess > 0.f) {
+        const float limited = .87f + excess / (1.f + 3.6f * excess);
+        drumSample = copysignf(limited, drumSample);
+      }
+      sample = drumSample + sample303;
     }
 
     // Soft clipping/limiting
@@ -1560,11 +1553,7 @@ void MiniAcid::randomize303Pattern(int voiceIndex) {
 void MiniAcid::setParameter(MiniAcidParamId id, float value) {
   if (id == MiniAcidParamId::DrumEngine) {
     params[static_cast<int>(id)].setValue(value);
-    int optionIndex = params[static_cast<int>(id)].optionIndex();
-    const char* label = params[static_cast<int>(id)].optionLabelAt(optionIndex);
-    if (label) {
-      setDrumEngine(label);
-    }
+    selectDrumEngine(params[static_cast<int>(id)].optionIndex());
     return;
   }
   params[static_cast<int>(id)].setValue(value);
@@ -1591,11 +1580,7 @@ void MiniAcid::setParameter(MiniAcidParamId id, float value) {
 void MiniAcid::adjustParameter(MiniAcidParamId id, int steps) {
   if (id == MiniAcidParamId::DrumEngine) {
     params[static_cast<int>(id)].addSteps(steps);
-    int optionIndex = params[static_cast<int>(id)].optionIndex();
-    const char* label = params[static_cast<int>(id)].optionLabelAt(optionIndex);
-    if (label) {
-      setDrumEngine(label);
-    }
+    selectDrumEngine(params[static_cast<int>(id)].optionIndex());
     return;
   }
   params[static_cast<int>(id)].addSteps(steps);

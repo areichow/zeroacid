@@ -10,6 +10,7 @@
 #include "scenes.h"
 #include "mini_tb303.h"
 #include "mini_drumvoices.h"
+#include "cr78.h"
 #include "tube_distortion.h"
 #include "one_knob_compressor.h"
 #include "transient_shaper.h"
@@ -157,6 +158,7 @@ public:
   std::vector<std::string> getAvailableDrumEngines() const;
   void setDrumEngine(const std::string& engineName);
   std::string currentDrumEngineName() const;
+  bool isCR78() const { return drum_engine_type_ == DrumEngineType::CR78; }
   std::string currentSceneName() const;
   std::vector<std::string> availableSceneNames() const;
   bool loadSceneByName(const std::string& name);
@@ -214,7 +216,8 @@ private:
     TR808,
     TR909,
     TR606,
-    Early808
+    Early808,
+    CR78
   };
 
   void updateSamplesPerStep();
@@ -247,28 +250,17 @@ private:
   void updateDrumTransientSustain(float value);
   void updateDrumReverbMix(float value);
   void updateDrumReverbDecay(float value);
+  void selectDrumEngine(int index);
   void destroyDrumEngine();
   void createDrumEngine(DrumEngineType type);
 
   TB303Voice voice303;
   TB303Voice voice3032;
-  static constexpr size_t kDrumStorageSize =
-      sizeof(TR808DrumSynthVoice) > sizeof(TR909DrumSynthVoice)
-          ? (sizeof(TR808DrumSynthVoice) > sizeof(TR606DrumSynthVoice)
-                 ? sizeof(TR808DrumSynthVoice)
-                 : sizeof(TR606DrumSynthVoice))
-          : (sizeof(TR909DrumSynthVoice) > sizeof(TR606DrumSynthVoice)
-                 ? sizeof(TR909DrumSynthVoice)
-                 : sizeof(TR606DrumSynthVoice));
-  static constexpr size_t kDrumStorageAlign =
-      alignof(TR808DrumSynthVoice) > alignof(TR909DrumSynthVoice)
-          ? (alignof(TR808DrumSynthVoice) > alignof(TR606DrumSynthVoice)
-                 ? alignof(TR808DrumSynthVoice)
-                 : alignof(TR606DrumSynthVoice))
-          : (alignof(TR909DrumSynthVoice) > alignof(TR606DrumSynthVoice)
-                 ? alignof(TR909DrumSynthVoice)
-                 : alignof(TR606DrumSynthVoice));
-  using DrumStorage = std::aligned_storage_t<kDrumStorageSize, kDrumStorageAlign>;
+  using DrumStorage = std::aligned_union_t<0, TR808DrumSynthVoice, TR909DrumSynthVoice,
+                                           TR606DrumSynthVoice, CR78DrumSynthVoice>;
+  float lastDrumMix_ = 0.f;
+  float drumSwitchOffset_ = 0.f;
+  float drumSwitchDecay_ = 0.f;
 
   DrumStorage drum_storage_;
   DrumSynthVoice* drums = nullptr;

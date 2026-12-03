@@ -109,7 +109,8 @@ private:
             (setup_visible_ || editor_.hotkey_context() != "dialog")) {
             setup_visible_ = !setup_visible_;
             if (setup_visible_) editor_.set_overlay([this](IGfx& gfx) {
-                setup_.draw(gfx, model_.external_status(), model_.external_audio_connected());
+                const bool cr78 = model_.with_engine([](MiniAcid& engine) { return engine.isCR78(); });
+                setup_.draw(gfx, model_.external_status(), model_.external_audio_connected(), cr78);
             });
             else { setup_.cancel(); editor_.set_overlay({}); }
             return;

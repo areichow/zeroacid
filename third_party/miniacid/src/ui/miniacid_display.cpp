@@ -320,7 +320,11 @@ void MiniAcidDisplay::initMuteButtons(int x, int y, int w, int h) {
   
   for (const auto& config : configs) {
     const auto tint = config.index < 2 ? bassColor(config.index) : COLOR_DRUM;
-    auto button = std::make_shared<MuteButton>(config.label, config.is_muted, config.toggle, tint);
+    static constexpr const char* crLabels[] = {"1 A", "2 B", "3 BD", "4 SD", "5 CH",
+                                              "6 CY", "7 LB", "8 HB", "9 GUI", "0 TAM"};
+    auto button = std::make_shared<MuteButton>([this, label = config.label, index = config.index]() {
+      return mini_acid_.isCR78() ? crLabels[index] : label;
+    }, config.is_muted, config.toggle, tint);
     const int left = w * config.index / 10;
     const int right = w * (config.index + 1) / 10;
     button->setBoundaries(Rect(x + left, y, right - left, h));

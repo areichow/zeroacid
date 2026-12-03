@@ -121,8 +121,7 @@ private:
   float hatEnvAmp;
   float hatToneEnv;
   bool hatActive;
-  float hatHp;
-  float hatPrev;
+  Biquad hatBand{};
   float hatPhaseA;
   float hatPhaseB;
   float hatAccentGain;
@@ -132,8 +131,7 @@ private:
   float openHatEnvAmp;
   float openHatToneEnv;
   bool openHatActive;
-  float openHatHp;
-  float openHatPrev;
+  Biquad openHatBand{};
   float openHatPhaseA;
   float openHatPhaseB;
   float openHatAccentGain;
@@ -199,8 +197,6 @@ private:
   float clapTransDecay;
   float cymbalEnvDecay;
   float cymbalToneEnvDecay;
-  float hatHighpass;
-  float openHatHighpass;
   float cymbalHighpass;
   float snareFilterFrequency;
   float kickAccentDecay;
@@ -293,8 +289,7 @@ private:
   float hatEnvAmp;
   float hatToneEnv;
   bool hatActive;
-  float hatHp;
-  float hatPrev;
+  Biquad hatBand{};
   float hatPhaseA;
   float hatPhaseB;
   float hatAccentGain;
@@ -304,8 +299,7 @@ private:
   float openHatEnvAmp;
   float openHatToneEnv;
   bool openHatActive;
-  float openHatHp;
-  float openHatPrev;
+  Biquad openHatBand{};
   float openHatPhaseA;
   float openHatPhaseB;
   float openHatAccentGain;
@@ -368,8 +362,6 @@ private:
   float clapEnvDecay;
   float cymbalEnvDecay;
   float cymbalToneEnvDecay;
-  float hatHighpass;
-  float openHatHighpass;
   float cymbalHighpass;
   float snareFilterFrequency;
   float snareColorDecay;
@@ -488,7 +480,11 @@ private:
   float openHatDecay;
   OnePole hatNoiseLp;
   OnePole hatMetalLp;
+  OnePole openHatNoiseLp{};
+  OnePole openHatMetalLp{};
   float hatNoiseLpCoeff;
+  float hatDamped = 0.f;
+  float openHatDamped = 0.f;
   float hatMetalLpCoeff;
 
   float cymbalEnv;

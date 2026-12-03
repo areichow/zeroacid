@@ -1,3 +1,4 @@
+#include "drum_lane_names.h"
 #include "zero_keys.h"
 #include "drum_sequencer_page.h"
 
@@ -83,7 +84,8 @@ class DrumSequencerGridComponent : public FocusableComponent {
     GridLayout layout{};
     if (!computeLayout(layout)) return;
 
-    constexpr const char* labels[] = {"KICK", "SNARE", "CH", "OH", "MID", "HIGH", "RIM", "CLAP"};
+    constexpr const char* standardLabels[] = {"KICK", "SNARE", "CH", "OH", "MID", "HIGH", "RIM", "CLAP"};
+    const auto* labels = mini_acid_.isCR78() ? kCr78GridNames : standardLabels;
     const bool muted[] = {mini_acid_.isKickMuted(), mini_acid_.isSnareMuted(), mini_acid_.isHatMuted(),
                           mini_acid_.isOpenHatMuted(), mini_acid_.isMidTomMuted(),
                           mini_acid_.isHighTomMuted(), mini_acid_.isRimMuted(), mini_acid_.isClapMuted()};
@@ -1129,7 +1131,8 @@ void DrumSettingsPage::withAudioGuard(const std::function<void()>& fn) {
   fn();
 }
 
-DrumSequencerPage::DrumSequencerPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard) {
+DrumSequencerPage::DrumSequencerPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard)
+    : engine_(mini_acid) {
   (void)gfx;
   addPage(std::make_shared<DrumSequencerMainPage>(mini_acid, audio_guard));
   addPage(std::make_shared<DrumSettingsPage>(mini_acid, audio_guard));
@@ -1156,11 +1159,17 @@ std::unique_ptr<MultiPageHelpDialog> DrumSequencerPage::getHelpDialog() {
 }
 
 int DrumSequencerPage::getHelpFrameCount() const {
-  return activePageIndex() == 0 ? 2 : 1;
+  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : 0);
 }
 
 void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) const {
   if (bounds.w <= 0 || bounds.h <= 0) return;
+  if (engine_.isCR78() && frameIndex == getHelpFrameCount() - 1) {
+    drawHelpColumns(gfx, bounds.x, bounds.y, bounds.w,
+       {"CR-78 lanes", kCr78LaneNames[0], kCr78LaneNames[1], kCr78LaneNames[2], kCr78LaneNames[3]},
+       {"Percussion", kCr78LaneNames[4], kCr78LaneNames[5], kCr78LaneNames[6], kCr78LaneNames[7]});
+    return;
+  }
   switch (frameIndex) {
     case 0:
       if (activePageIndex() == 2) {
