@@ -10,6 +10,7 @@
 #include "scenes.h"
 #include "mini_tb303.h"
 #include "mini_drumvoices.h"
+#include "original_drumvoices.h"
 #include "cr78.h"
 #include "tube_distortion.h"
 #include "one_knob_compressor.h"
@@ -257,7 +258,8 @@ private:
   TB303Voice voice303;
   TB303Voice voice3032;
   using DrumStorage = std::aligned_union_t<0, TR808DrumSynthVoice, TR909DrumSynthVoice,
-                                           TR606DrumSynthVoice, CR78DrumSynthVoice>;
+                                           TR606DrumSynthVoice, CR78DrumSynthVoice,
+                                           OriginalTR808DrumSynthVoice, OriginalTR606DrumSynthVoice>;
   float lastDrumMix_ = 0.f;
   float drumSwitchOffset_ = 0.f;
   float drumSwitchDecay_ = 0.f;

@@ -63,8 +63,8 @@ descriptors, not reliable estimates of the perceived pitch.
 
 | Kit | Reference evidence | Model change |
 |---|---|---|
-| 606 | `606Kick03.wav` measured ~80 ms and settled near 62 Hz. Old model ~400 ms and 58 Hz. `606TomLo03.wav` and `606TomHi03.wav` measured ~110/70 ms and settled near 134/206 Hz. | Shorter kick with less pitch excursion, tighter snare and tuned toms. Closed hat tightened from ~90 to ~40 ms against `606Hat_C03.wav`. Open hat rings longer and chokes on the closed hit; cymbal was shortened against `606Cymb03.wav`. |
-| 808 | `808Kick03.wav` and `808Kick04.wav` gave ~220/410 ms and about 52 Hz at the body. `808Kick08.wav` was a much longer take. `808Hat_O01.wav`–`O03.wav` ranged ~160–540 ms. | Less flattened kick at ~340 ms with 52–53 Hz body. Toms converge on the `808Tom03.wav` and `808Tom05.wav` pitches, while the snare favors the lower body in `808Snare05.wav`. Shorter closed hat, stronger choke and a longer metallic open hat. Stock clap spacing follows `808Clap02.wav`; the Early clap path is preserved. |
+| 606 | The original MiniAcid voice, carried to 44.1 kHz in ZeroAcid revision `3784740`. | Restored to that implementation. |
+| 808 | The original MiniAcid voice, carried to 44.1 kHz in ZeroAcid revision `3784740`. | Restored to that implementation. 808 Early retains all eight revision-10 voices, including its distinct clap. |
 | 909 | The Mid Tone/Mid Attack kick measured ~116 Hz attack and 54 Hz body at Mid Decay. At fixed Mid Tuning/Mid Tone, reference snare Min/Mid/Max Snap tails were ~60/90/100 ms. The matched Mid Snap accent had a stronger peak and similar body pitch. | The kick now measures about 118/56 Hz. The snare emphasizes a lower descending body with a separate longer noise envelope. Mid-tuned toms sweep down instead of sounding as static tones. Open/closed hat changes extend the bright component and tighten the choke. Rim has a short bipolar attack and the clap's impulses have more body. |
 | CR-78 | `Kick1–3` landed near 60–62 Hz, `Guiro_Short` lasted ~170 ms and the long versions ~550 ms. The bongos had very short, distinct ringing bodies. `Tamb1–4` showed different jingle lengths. | Damped pitched modes and shaped noise. Successive uneven scrape impulses distinguish the güiro. Tambourine uses inharmonic modes and three staggered impacts. The kit uses the short güiro as its normal hit and a longer accented variation. |
 
@@ -84,7 +84,9 @@ voice once to the revised normal peak and retains that gain for matched
 Kit changes use preallocated placement storage and a short, decaying
 handoff from the preceding drum sample. Muted voices advance to prevent
 old tails from restarting. A gentle drum-bus knee reduces simultaneous
-hit peaks while leaving smaller signals at their original gain.
+hit peaks for 909, 808 Early and CR-78. The restored 606 and 808 bypass
+that later knee to match the original master gain. Consequently the extreme
+all-lanes-accented stress pattern clips substantially more on those kits.
 
 ## Regenerate both reels
 
@@ -114,3 +116,7 @@ The groove uses the same trigger pattern and sample-accurate step times
 as `drum-audition.cpp`. For a neutral-effects master capture, compile
 `drum-audition.cpp` without `MINIACID_PERF_TEST_DISABLE_DRUM_FX`; the
 existing `render-drums.sh` captures the effects-bypassed master instead.
+
+Run `bash tests/compare-restored-drums.sh` in a checkout containing revisions
+`3784740` and `d14fa9c` to compare normal and accented hits and grooves
+at the effects-bypassed and default master outputs against both baselines.

@@ -757,8 +757,10 @@ void MiniAcid::destroyDrumEngine() {
   if (!drums) return;
   switch (drum_engine_type_) {
     case DrumEngineType::Early808:
+      static_cast<TR808DrumSynthVoice*>(drums)->~TR808DrumSynthVoice();
+      break;
     case DrumEngineType::TR808:
-      reinterpret_cast<TR808DrumSynthVoice*>(drums)->~TR808DrumSynthVoice();
+      static_cast<OriginalTR808DrumSynthVoice*>(drums)->~OriginalTR808DrumSynthVoice();
       break;
     case DrumEngineType::TR909:
       reinterpret_cast<TR909DrumSynthVoice*>(drums)->~TR909DrumSynthVoice();
@@ -767,7 +769,7 @@ void MiniAcid::destroyDrumEngine() {
       static_cast<CR78DrumSynthVoice*>(drums)->~CR78DrumSynthVoice();
       break;
     case DrumEngineType::TR606:
-      reinterpret_cast<TR606DrumSynthVoice*>(drums)->~TR606DrumSynthVoice();
+      static_cast<OriginalTR606DrumSynthVoice*>(drums)->~OriginalTR606DrumSynthVoice();
       break;
   }
   drums = nullptr;
@@ -784,7 +786,7 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
       drums = new (&drum_storage_) TR808DrumSynthVoice(sampleRateValue, TR808DrumSynthVoice::Clap::Early);
       break;
     case DrumEngineType::TR808:
-      drums = new (&drum_storage_) TR808DrumSynthVoice(sampleRateValue);
+      drums = new (&drum_storage_) OriginalTR808DrumSynthVoice(sampleRateValue);
       break;
     case DrumEngineType::TR909:
       drums = new (&drum_storage_) TR909DrumSynthVoice(sampleRateValue);
@@ -793,7 +795,7 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
       drums = new (&drum_storage_) CR78DrumSynthVoice(sampleRateValue);
       break;
     case DrumEngineType::TR606:
-      drums = new (&drum_storage_) TR606DrumSynthVoice(sampleRateValue);
+      drums = new (&drum_storage_) OriginalTR606DrumSynthVoice(sampleRateValue);
       break;
   }
 }
@@ -1519,7 +1521,8 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
       // Keep stacked transients within the drum bus headroom. Leave single hits
       // below the knee untouched and keep the synth gain independent.
       const float excess = fabsf(drumSample) - .87f;
-      if (excess > 0.f) {
+      if (excess > 0.f && drum_engine_type_ != DrumEngineType::TR808
+          && drum_engine_type_ != DrumEngineType::TR606) {
         const float limited = .87f + excess / (1.f + 3.6f * excess);
         drumSample = copysignf(limited, drumSample);
       }
