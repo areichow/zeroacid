@@ -11,7 +11,9 @@
     ],
     "screenshots": [
       "screenshot/zeroacid-bass-editor.png",
-      "screenshot/zeroacid-song-editor.png"
+      "screenshot/zeroacid-song-editor.png",
+      "screenshot/zeroacid-kit-master.png",
+      "screenshot/zeroacid-kit-automation.png"
     ],
     "icon": "assets/images/zeroacid.png",
     "license": "GPL-3.0-only",
