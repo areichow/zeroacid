@@ -208,3 +208,11 @@ then open Drum Settings with **Alt+M** and focus KIT with **Fn+C** five
 times. From 606, use **Fn+F** three times for 6W6, three more for 808,
 **Fn+X** twice for 8W8, **Fn+F** three times for 909, and **Fn+X** twice
 for 9W9. Start and stop playback with **Space**.
+
+For the original MiniAcid 606/808 dry voices, run
+`bash tests/compare-miniacid-voices.sh .local/miniacid`. It archives the pinned
+MiniAcid revision, compiles it independently, and compares every lane at normal
+and accented levels at the upstream 22,050 Hz reference rate. On the
+current desktop compiler the maximum absolute float difference is zero. The
+separate `compare-restored-drums.sh` check compares the carried 44,100 Hz
+implementation and neutral master output against ZeroAcid `3784740`.
