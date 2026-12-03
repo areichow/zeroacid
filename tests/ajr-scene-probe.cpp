@@ -340,4 +340,19 @@ int main(int argc, char** argv) {
     assert(allEngine.is9W9());
     const auto allPlayed = played_kits(allEngine);
     for (int i = 0; i < 16; ++i) assert(allPlayed[i] == allLabels[i / 2]);
+    // Kit selection must keep lane contents, and song playback must honor the
+    // same saved eight-option automation as pattern playback.
+    std::array<bool, SEQ_STEPS> kick{};
+    std::copy_n(allEngine.patternKickSteps(), SEQ_STEPS, kick.begin());
+    for (const char* label : allLabels) {
+        allEngine.setDrumEngine(label);
+        assert(std::equal(kick.begin(), kick.end(), allEngine.patternKickSteps()));
+    }
+    const int drumPattern = songPatternFromBank(allEngine.currentDrumBankIndex(),
+                                                allEngine.currentDrumPatternIndex());
+    allEngine.setSongPattern(0, SongTrack::Drums, drumPattern);
+    allEngine.setSongPosition(0);
+    allEngine.setSongMode(true);
+    const auto songPlayed = played_kits(allEngine);
+    for (int i = 0; i < 16; ++i) assert(songPlayed[i] == allLabels[i / 2]);
 }
