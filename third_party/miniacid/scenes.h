@@ -77,8 +77,8 @@ struct SynthStep {
 static constexpr int kAutomationMaxX = kSequencerSteps + 1;
 static constexpr int kAutomationMaxNodes = MINIACID_AUTOMATION_MAX_NODES;
 static constexpr int kAutomationPoolNodes = MINIACID_AUTOMATION_POOL_NODES;
-static constexpr int kAutomationMaxOptions = 8;
-static constexpr int kAutomationOptionLabelMaxLen = 12;
+static constexpr int kAutomationMaxOptions = 16;
+static constexpr int kAutomationOptionLabelMaxLen = 24;
 
 struct AutomationNode {
   uint8_t x;
@@ -95,6 +95,7 @@ struct AutomationLane {
   bool enabled = false;
   uint8_t optionCount = 0;
   char* optionLabels = nullptr;
+  uint8_t nativeOptions[kAutomationMaxOptions]{};
 
   AutomationLane() = default;
   AutomationLane(const AutomationLane& other);
@@ -116,6 +117,8 @@ struct AutomationLane {
   void setOptionLabel(int index, const char* label);
   const char* optionLabelAt(int index) const;
   int clampOptionIndex(int index) const;
+  void resolveOptions(const Parameter& parameter);
+  int nativeOption(int index) const { return nativeOptions[clampOptionIndex(index)]; }
 };
 
 enum class DrumAutomationParamId : uint8_t {
@@ -130,7 +133,7 @@ enum class DrumAutomationParamId : uint8_t {
   Count
 };
 
-struct KitAutomation {
+struct EngineAutomationLane {
   std::string key;
   AutomationLane lane;
   int handle = -1;
@@ -142,7 +145,7 @@ struct DrumPatternSet {
   bool accents[DrumPattern::kSteps]{};
   AutomationLane automation[static_cast<int>(DrumAutomationParamId::Count)];
 
-  std::vector<KitAutomation> kitAutomation;
+  std::vector<EngineAutomationLane> kitAutomation;
 
   bool hasAutomationLane(DrumAutomationParamId id) const;
   const AutomationLane* automationLane(DrumAutomationParamId id) const;
@@ -154,6 +157,7 @@ struct SynthPattern {
   static constexpr int kSteps = kSequencerSteps;
   SynthStep steps[kSteps];
   AutomationLane automation[static_cast<int>(TB303ParamId::Count)];
+  std::vector<EngineAutomationLane> unavailableAutomation;
 
   bool hasAutomationLane(TB303ParamId id) const;
   const AutomationLane* automationLane(TB303ParamId id) const;
@@ -172,6 +176,7 @@ struct SynthParameters {
   float envDecay = 420.0f;
   int oscType = 0;
   int filterType = 0;
+  float volume = 0.8f;
 };
 
 enum class SongTrack : uint8_t {
@@ -374,7 +379,8 @@ private:
   int loopStartRow_ = 0;
   int loopEndRow_ = 0;
   std::string drumEngineName_ = "808";
-  int automationParam_ = -1;
+  SynthPattern* synthAutomationPattern();
+  AutomationLane* synthAutomationLane_ = nullptr;
   bool automationEnabled_ = true;
   bool automationNodeHasX_ = false;
   bool automationNodeHasY_ = false;
@@ -391,6 +397,10 @@ private:
 
 class SceneManager {
 public:
+  SceneManager() = default;
+  SceneManager(const SceneManager&) = delete;
+  SceneManager& operator=(const SceneManager&) = delete;
+  ~SceneManager();
   void loadDefaultScene();
   Scene& currentScene();
   const Scene& currentScene() const;
@@ -586,6 +596,36 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
     }
     return writeChar('"');
   };
+  auto writeLane = [&](const AutomationLane& lane, int legacyId, const char* key, bool& wroteLane) {
+    if (!lane.enabled && lane.nodeCount == 0) return true;
+    if (wroteLane && !writeChar(',')) return false;
+    wroteLane = true;
+    if (!writeLiteral("{\"param\":")) return false;
+    if (key ? !writeCString(key) : !writeInt(legacyId)) return false;
+    if (!writeLiteral(",\"enabled\":")) return false;
+    if (!writeBool(lane.enabled)) return false;
+    if (lane.optionCount > 0) {
+      if (!writeLiteral(",\"options\":[")) return false;
+      for (int i = 0; i < lane.optionCount; ++i) {
+        if (i > 0 && !writeChar(',')) return false;
+        const char* label = lane.optionLabelAt(i);
+        if (!writeCString(label)) return false;
+      }
+      if (!writeChar(']')) return false;
+    }
+    if (!writeLiteral(",\"nodes\":[")) return false;
+    const AutomationNode* laneNodes = lane.nodes();
+    for (int n = 0; n < lane.nodeCount; ++n) {
+      if (n > 0 && !writeChar(',')) return false;
+      if (!writeLiteral("{\"x\":")) return false;
+      if (!laneNodes || !writeInt(laneNodes[n].x)) return false;
+      if (!writeLiteral(",\"y\":")) return false;
+      if (!writeInt(laneNodes[n].y)) return false;
+      if (!writeChar('}')) return false;
+    }
+    if (!writeChar(']')) return false;
+    return writeChar('}');
+  };
   auto writeDrumPattern = [&](const DrumPattern& pattern) -> bool {
     if (!writeLiteral("{\"hit\":[")) return false;
     for (int i = 0; i < DrumPattern::kSteps; ++i) {
@@ -611,41 +651,11 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
       if (!writeChar(']')) return false;
       if (!writeLiteral(",\"automation\":[")) return false;
       bool wroteLane = false;
-      auto writeLane = [&](const AutomationLane& lane, int legacyId, const std::string* key) {
-        if (!lane.enabled && lane.nodeCount == 0) return true;
-        if (wroteLane && !writeChar(',')) return false;
-        wroteLane = true;
-        if (!writeLiteral("{\"param\":")) return false;
-        if (key ? !writeString(*key) : !writeInt(legacyId)) return false;
-        if (!writeLiteral(",\"enabled\":")) return false;
-        if (!writeBool(lane.enabled)) return false;
-        if (lane.optionCount > 0) {
-          if (!writeLiteral(",\"options\":[")) return false;
-          for (int i = 0; i < lane.optionCount; ++i) {
-            if (i > 0 && !writeChar(',')) return false;
-            const char* label = lane.optionLabelAt(i);
-            if (!writeCString(label)) return false;
-          }
-          if (!writeChar(']')) return false;
-        }
-        if (!writeLiteral(",\"nodes\":[")) return false;
-        const AutomationNode* laneNodes = lane.nodes();
-        for (int n = 0; n < lane.nodeCount; ++n) {
-          if (n > 0 && !writeChar(',')) return false;
-          if (!writeLiteral("{\"x\":")) return false;
-          if (!laneNodes || !writeInt(laneNodes[n].x)) return false;
-          if (!writeLiteral(",\"y\":")) return false;
-          if (!writeInt(laneNodes[n].y)) return false;
-          if (!writeChar('}')) return false;
-        }
-        if (!writeChar(']')) return false;
-        return writeChar('}');
-      };
       for (int a = 0; a < static_cast<int>(DrumAutomationParamId::Count); ++a) {
-        if (!writeLane(bank.patterns[p].automation[a], a, nullptr)) return false;
+        if (!writeLane(bank.patterns[p].automation[a], a, nullptr, wroteLane)) return false;
       }
       for (const auto& entry : bank.patterns[p].kitAutomation) {
-        if (!writeLane(entry.lane, 0, &entry.key)) return false;
+        if (!writeLane(entry.lane, 0, entry.key.c_str(), wroteLane)) return false;
       }
       if (!writeChar(']')) return false;
       if (!writeChar('}')) return false;
@@ -675,36 +685,11 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
     if (!writeLiteral("],\"automation\":[")) return false;
     bool wroteLane = false;
     for (int p = 0; p < static_cast<int>(TB303ParamId::Count); ++p) {
-      const AutomationLane& lane = pattern.automation[p];
-      if (!lane.enabled && lane.nodeCount == 0) continue;
-      if (wroteLane && !writeChar(',')) return false;
-      wroteLane = true;
-      if (!writeLiteral("{\"param\":")) return false;
-      if (!writeInt(p)) return false;
-      if (!writeLiteral(",\"enabled\":")) return false;
-      if (!writeBool(lane.enabled)) return false;
-      if (lane.optionCount > 0) {
-        if (!writeLiteral(",\"options\":[")) return false;
-        for (int i = 0; i < lane.optionCount; ++i) {
-          if (i > 0 && !writeChar(',')) return false;
-          const char* label = lane.optionLabelAt(i);
-          if (!writeCString(label)) return false;
-        }
-        if (!writeChar(']')) return false;
-      }
-      if (!writeLiteral(",\"nodes\":[")) return false;
-      const AutomationNode* laneNodes = lane.nodes();
-      for (int n = 0; n < lane.nodeCount; ++n) {
-        if (n > 0 && !writeChar(',')) return false;
-        if (!writeLiteral("{\"x\":")) return false;
-        if (!laneNodes || !writeInt(laneNodes[n].x)) return false;
-        if (!writeLiteral(",\"y\":")) return false;
-        if (!writeInt(laneNodes[n].y)) return false;
-        if (!writeChar('}')) return false;
-      }
-      if (!writeChar(']')) return false;
-      if (!writeChar('}')) return false;
+      if (!writeLane(pattern.automation[p], p, synthParameterKey(static_cast<TB303ParamId>(p)), wroteLane))
+        return false;
     }
+    for (const auto& entry : pattern.unavailableAutomation)
+      if (!writeLane(entry.lane, 0, entry.key.c_str(), wroteLane)) return false;
     if (!writeChar(']')) return false;
     return writeChar('}');
   };
@@ -832,6 +817,8 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
     if (!writeInt(synthParameters_[i].oscType)) return false;
     if (!writeLiteral(",\"filterType\":")) return false;
     if (!writeInt(synthParameters_[i].filterType)) return false;
+    if (!writeLiteral(",\"volume\":")) return false;
+    if (!writeFloat(synthParameters_[i].volume)) return false;
     if (!writeChar('}')) return false;
   }
   if (!writeChar(']')) return false;

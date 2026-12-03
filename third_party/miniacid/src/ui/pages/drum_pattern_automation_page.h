@@ -19,6 +19,7 @@
 class DrumPatternAutomationPage : public IPage {
  public:
   DrumPatternAutomationPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard);
+  std::string cardId() const override { return "drum-automation"; }
   const char* inputContext() const override { return "automation"; }
   void draw(IGfx& gfx) override;
   bool handleEvent(UIEvent& ui_event) override;
@@ -30,6 +31,8 @@ class DrumPatternAutomationPage : public IPage {
   int patternIndexFromKey(char key) const;
   int bankIndexFromKey(char key) const;
   int selectedParamId() const;
+  void syncTargets();
+  void selectGroup();
   void setBankIndex(int bankIndex);
   void setPatternCursor(int cursorIndex);
   void withAudioGuard(const std::function<void()>& fn);
@@ -45,9 +48,16 @@ class DrumPatternAutomationPage : public IPage {
   std::shared_ptr<LabelComponent> pattern_label_;
   std::shared_ptr<PatternSelectionBarComponent> pattern_bar_;
   std::shared_ptr<BankSelectionBarComponent> bank_bar_;
+  std::shared_ptr<ComboBoxComponent> group_box_;
   std::shared_ptr<ComboBoxComponent> combo_box_;
   std::shared_ptr<AutomationLaneEditor> automation_editor_;
-  std::vector<int> param_ids_;
+  struct TargetGroup {
+    std::string label;
+    std::vector<int> handles;
+  };
+  std::vector<TargetGroup> groups_;
+  int kit_ = -1;
+  int group_ = -1;
 };
 
 #endif  // DRUM_PATTERN_AUTOMATION_PAGE_H_

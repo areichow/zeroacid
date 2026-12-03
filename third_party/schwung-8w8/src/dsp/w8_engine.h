@@ -71,6 +71,7 @@ void  w8_trigger(w8_engine_t *e, int voice, int velocity);
 void  w8_render(w8_engine_t *e, float *out, int frames);
 
 /* Both return 1 on a recognised key, 0 otherwise. */
+int   w8_set_control(w8_engine_t *e, int handle, int value);
 int   w8_set_param(w8_engine_t *e, const char *key, const char *val);
 int   w8_get_param(w8_engine_t *e, const char *key, char *buf, int len);
 

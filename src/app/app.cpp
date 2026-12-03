@@ -73,6 +73,7 @@ public:
         zero_keys::shortcut_label = [this](const std::string& name, const char* fallback) {
             return hotkeys_.label(name, fallback);
         };
+        zero_keys::help_bindings = [this](const std::string& context) { return hotkeys_.help(context); };
         if (model_.recovered_at_startup()) {
             toast_.show("Scene load failed. Recovery opened", view::widgets::ToastTone::Error, 4500);
         }
@@ -83,6 +84,7 @@ public:
 
     ~ShortcutController() {
         zero_keys::shortcut_label = {};
+        zero_keys::help_bindings = {};
         platform::clear_keyboard_listener(keyboard_listener, this);
     }
 
@@ -99,7 +101,7 @@ public:
 
 private:
     void handle_key(platform::KeyboardEvent key) {
-        if (!hotkeys_.resolve(setup_visible_ ? "dialog" : editor_.hotkey_context(), key)) return;
+        if (!hotkeys_.resolve(setup_visible_ ? "setup" : editor_.hotkey_context(), key)) return;
         const auto lower = key.key < 128 ? std::tolower(static_cast<unsigned char>(key.key)) : 0;
         if ((key.ctrl || key.meta) && lower == 'q') {
             if (!key.repeat) model_.request_quit();

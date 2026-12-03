@@ -24,7 +24,9 @@ AutomationLaneEditor::AutomationLaneEditor(AudioGuard& audio_guard,
     cursor_y_(0) {}
 
 void AutomationLaneEditor::setParamId(int id) {
+  if (param_id_ == id) return;
   param_id_ = id;
+  clampCursor();
 }
 
 void AutomationLaneEditor::withAudioGuard(const std::function<void()>& fn) {
@@ -366,31 +368,19 @@ void AutomationLaneEditor::draw(IGfx& gfx) {
     }
   }
 
+  const char* label = nullptr;
+  char value[32];
   if (option_lane) {
-    int option_count = lane && lane->hasOptions() ? lane->optionCount : param.optionCount();
-    if (option_count > 0) {
-      int font_h = gfx.fontHeight();
-      int max_text_y = bounds.y + bounds.h - font_h;
-      if (max_text_y < bounds.y) max_text_y = bounds.y;
-      gfx.setTextColor(COLOR_LIGHTER_GRAY);
-      for (int i = 0; i < option_count; ++i) {
-        const char* label = lane && lane->hasOptions() ? lane->optionLabelAt(i) : param.optionLabelAt(i);
-        if (!label || !label[0]) continue;
-        int y_index = 0;
-        if (option_count <= 1) {
-          y_index = 0;
-        } else {
-          y_index = valueToYIndex(static_cast<uint8_t>(i));
-        }
-        int text_y = yIndexToPixel(y_index) - font_h / 2;
-        if (text_y < bounds.y) text_y = bounds.y;
-        if (text_y > max_text_y) text_y = max_text_y;
-        int text_w = textWidth(gfx, label);
-        int text_x = bounds.x + bounds.w - text_w - 2;
-        if (text_x < bounds.x + 1) text_x = bounds.x + 1;
-        gfx.drawText(text_x, text_y, label);
-      }
-    }
+    label = lane && lane->hasOptions() ? lane->optionLabelAt(cursor_y_)
+                                      : param.optionLabelAt(cursor_y_);
+  } else {
+    const float position = param.min() + cursorValue() * (param.max() - param.min()) / 255.f;
+    std::snprintf(value, sizeof(value), "%.3g%s", position, param.unit());
+    label = value;
+  }
+  if (label && *label) {
+    gfx.setTextColor(COLOR_LIGHTER_GRAY);
+    gfx.drawText(bounds.x + bounds.w - textWidth(gfx, label) - 4, bounds.y + 2, label);
   }
 
   int cursor_px = xToPixel(cursor_x_);

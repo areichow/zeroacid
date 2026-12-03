@@ -136,7 +136,7 @@ class AutomationNodePool {
     freeCount_--;
   }
 
-  static constexpr int kMaxBlocks = 64;
+  static constexpr int kMaxBlocks = kAutomationPoolNodes / 2 + 1;
   AutomationNode nodes_[kAutomationPoolNodes]{};
   AutomationBlock freeBlocks_[kMaxBlocks]{};
   int freeCount_ = 0;
@@ -175,6 +175,7 @@ void clearDrumPattern(DrumPattern& pattern) {
 }
 
 void clearDrumPatternSet(DrumPatternSet& patternSet) {
+  for (auto& entry : patternSet.kitAutomation) entry.lane.clear();
   patternSet.kitAutomation.clear();
   for (int v = 0; v < DrumPatternSet::kVoices; ++v) {
     clearDrumPattern(patternSet.voices[v]);
@@ -188,6 +189,8 @@ void clearDrumPatternSet(DrumPatternSet& patternSet) {
 }
 
 void clearSynthPattern(SynthPattern& pattern) {
+  for (auto& entry : pattern.unavailableAutomation) entry.lane.clear();
+  pattern.unavailableAutomation.clear();
   for (int i = 0; i < SynthPattern::kSteps; ++i) {
     pattern.steps[i].note = -1;
     pattern.steps[i].slide = false;
@@ -233,6 +236,7 @@ AutomationLane::AutomationLane(const AutomationLane& other)
       enabled(other.enabled),
       optionCount(other.optionCount),
       optionLabels(nullptr) {
+  std::memcpy(nativeOptions, other.nativeOptions, sizeof(nativeOptions));
   if (!other.optionLabels) return;
   constexpr size_t kLabelBytes =
       static_cast<size_t>(kAutomationMaxOptions) * kAutomationOptionLabelMaxLen;
@@ -248,6 +252,7 @@ AutomationLane& AutomationLane::operator=(const AutomationLane& other) {
   nodeCount = other.nodeCount;
   enabled = other.enabled;
   optionCount = other.optionCount;
+  std::memcpy(nativeOptions, other.nativeOptions, sizeof(nativeOptions));
   if (optionLabels) {
     std::free(optionLabels);
     optionLabels = nullptr;
@@ -273,6 +278,7 @@ AutomationLane& AutomationLane::operator=(AutomationLane&& other) noexcept {
   swap(enabled, other.enabled);
   swap(optionCount, other.optionCount);
   swap(optionLabels, other.optionLabels);
+  swap(nativeOptions, other.nativeOptions);
   return *this;
 }
 
@@ -383,6 +389,7 @@ bool AutomationLane::replaceWithOptions(const Parameter& parameter, const Automa
   nodeCount = static_cast<uint8_t>(count);
   std::swap(optionCount, options.optionCount);
   std::swap(optionLabels, options.optionLabels);
+  resolveOptions(parameter);
   return true;
 }
 
@@ -410,11 +417,26 @@ void AutomationLane::setOptionLabel(int index, const char* label) {
     if (!optionLabels) return;
   }
   if (!label) label = "";
+  nativeOptions[index] = static_cast<uint8_t>(index);
   char* dst = optionLabels + index * kAutomationOptionLabelMaxLen;
   std::strncpy(dst, label, kAutomationOptionLabelMaxLen - 1);
   dst[kAutomationOptionLabelMaxLen - 1] = '\0';
   if (optionCount < static_cast<uint8_t>(index + 1)) {
     optionCount = static_cast<uint8_t>(index + 1);
+  }
+}
+
+void AutomationLane::resolveOptions(const Parameter& parameter) {
+  for (int i = 0; i < optionCount; ++i) {
+    const char* label = optionLabelAt(i);
+    int native = clampIndex(i, parameter.optionCount());
+    for (int option = 0; label && option < parameter.optionCount(); ++option) {
+      if (std::strcmp(label, parameter.optionLabelAt(option)) == 0) {
+        native = option;
+        break;
+      }
+    }
+    nativeOptions[i] = static_cast<uint8_t>(native);
   }
 }
 
@@ -676,7 +698,7 @@ void SceneJsonObserver::onObjectStart() {
     error_ = true;
   }
   if (path == Path::SynthAutomationLane) {
-    automationParam_ = -1;
+    synthAutomationLane_ = nullptr;
     automationEnabled_ = true;
   } else if (path == Path::DrumAutomationLane) {
     drumAutomationLane_ = nullptr;
@@ -695,23 +717,11 @@ void SceneJsonObserver::onObjectEnd() {
   if (stackSize_ > 0) {
     Path path = stack_[stackSize_ - 1].path;
     if (path == Path::SynthAutomationNode) {
-      if (automationParam_ >= 0 && automationParam_ < static_cast<int>(TB303ParamId::Count) &&
-          automationNodeHasX_ && automationNodeHasY_) {
-        bool useBankB = inSynthBankB();
-        int bankIdx = currentIndexFor(useBankB ? Path::SynthBBanks : Path::SynthABanks);
-        if (bankIdx < 0) bankIdx = 0;
-        int patternIdx = currentIndexFor(useBankB ? Path::SynthBBank : Path::SynthABank);
-        if (patternIdx >= 0 && patternIdx < Bank<SynthPattern>::kPatterns &&
-            bankIdx >= 0 && bankIdx < kBankCount) {
-          SynthPattern& pattern = useBankB ? target_.synthBBanks[bankIdx].patterns[patternIdx]
-                                           : target_.synthABanks[bankIdx].patterns[patternIdx];
-          int x = clampAutomationValue(automationNodeX_, kAutomationMaxX);
-          AutomationLane& lane = pattern.automation[automationParam_];
-          int maxY = lane.optionCount > 0 ? lane.optionCount - 1 : 255;
-          int y = clampAutomationValue(automationNodeY_, maxY);
-          if (!appendAutomationNode(lane, static_cast<uint8_t>(x), static_cast<uint8_t>(y)))
-            error_ = true;
-        }
+      if (synthAutomationLane_ && automationNodeHasX_ && automationNodeHasY_) {
+        auto& lane = *synthAutomationLane_;
+        const int x = clampAutomationValue(automationNodeX_, kAutomationMaxX);
+        const int y = clampAutomationValue(automationNodeY_, lane.hasOptions() ? lane.optionCount - 1 : 255);
+        if (!appendAutomationNode(lane, static_cast<uint8_t>(x), static_cast<uint8_t>(y))) error_ = true;
       }
     } else if (path == Path::DrumAutomationNode) {
       if (drumAutomationLane_ && drumAutomationNodeHasX_ && drumAutomationNodeHasY_) {
@@ -722,7 +732,7 @@ void SceneJsonObserver::onObjectEnd() {
           error_ = true;
       }
     } else if (path == Path::SynthAutomationLane) {
-      automationParam_ = -1;
+      synthAutomationLane_ = nullptr;
       automationEnabled_ = true;
     } else if (path == Path::DrumAutomationLane) {
       drumAutomationLane_ = nullptr;
@@ -792,30 +802,11 @@ void SceneJsonObserver::onArrayEnd() {
   if (error_) return;
   if (stackSize_ > 0) {
     Path path = stack_[stackSize_ - 1].path;
-    if (path == Path::SynthAutomationOptions) {
-      if (automationParam_ >= 0 && automationParam_ < static_cast<int>(TB303ParamId::Count)) {
-        bool useBankB = inSynthBankB();
-        int bankIdx = currentIndexFor(useBankB ? Path::SynthBBanks : Path::SynthABanks);
-        if (bankIdx < 0) bankIdx = 0;
-        int patternIdx = currentIndexFor(useBankB ? Path::SynthBBank : Path::SynthABank);
-        if (patternIdx >= 0 && patternIdx < Bank<SynthPattern>::kPatterns &&
-            bankIdx >= 0 && bankIdx < kBankCount) {
-          SynthPattern& pattern = useBankB ? target_.synthBBanks[bankIdx].patterns[patternIdx]
-                                           : target_.synthABanks[bankIdx].patterns[patternIdx];
-          AutomationLane& lane = pattern.automation[automationParam_];
-          int maxY = lane.optionCount > 0 ? lane.optionCount - 1 : 0;
-          AutomationNode* nodes = lane.nodes();
-          if (nodes) {
-            for (int i = 0; i < lane.nodeCount; ++i) {
-              if (nodes[i].y > maxY) nodes[i].y = static_cast<uint8_t>(maxY);
-            }
-          }
-        }
-      }
-    } else if (path == Path::DrumAutomationOptions && drumAutomationLane_) {
-      auto& lane = *drumAutomationLane_;
-      for (int i = 0; i < lane.nodeCount; ++i)
-        lane.nodes()[i].y = lane.clampOptionIndex(lane.nodes()[i].y);
+    auto* lane = path == Path::SynthAutomationOptions ? synthAutomationLane_ :
+                 path == Path::DrumAutomationOptions ? drumAutomationLane_ : nullptr;
+    if (lane) {
+      for (int i = 0; i < lane->nodeCount; ++i)
+        lane->nodes()[i].y = lane->clampOptionIndex(lane->nodes()[i].y);
     }
   }
   popContext();
@@ -896,25 +887,12 @@ void SceneJsonObserver::handlePrimitiveNumber(double value, bool isInteger) {
   }
   if (path == Path::SynthAutomationLane) {
     if (lastKey_ == "param") {
-      int param = static_cast<int>(value);
-      if (param < 0 || param >= static_cast<int>(TB303ParamId::Count)) {
-        automationParam_ = -1;
-        return;
+      auto* pattern = synthAutomationPattern();
+      if (pattern && value >= 0 && value < static_cast<int>(TB303ParamId::Count)) {
+        synthAutomationLane_ = &pattern->automation[static_cast<int>(value)];
+        synthAutomationLane_->clear();
+        synthAutomationLane_->enabled = automationEnabled_;
       }
-      automationParam_ = param;
-      bool useBankB = inSynthBankB();
-      int bankIdx = currentIndexFor(useBankB ? Path::SynthBBanks : Path::SynthABanks);
-      if (bankIdx < 0) bankIdx = 0;
-      int patternIdx = currentIndexFor(useBankB ? Path::SynthBBank : Path::SynthABank);
-      if (patternIdx < 0 || patternIdx >= Bank<SynthPattern>::kPatterns ||
-          bankIdx < 0 || bankIdx >= kBankCount) {
-        automationParam_ = -1;
-        return;
-      }
-      SynthPattern& pattern = useBankB ? target_.synthBBanks[bankIdx].patterns[patternIdx]
-                                       : target_.synthABanks[bankIdx].patterns[patternIdx];
-      pattern.automation[automationParam_].clear();
-      pattern.automation[automationParam_].enabled = automationEnabled_;
     }
     return;
   }
@@ -973,6 +951,8 @@ void SceneJsonObserver::handlePrimitiveNumber(double value, bool isInteger) {
       synthParameters_[synthIdx].oscType = static_cast<int>(value);
     } else if (lastKey_ == "filterType") {
       synthParameters_[synthIdx].filterType = static_cast<int>(value);
+    } else if (lastKey_ == "volume") {
+      synthParameters_[synthIdx].volume = static_cast<float>(value);
     }
     return;
   }
@@ -1141,19 +1121,7 @@ void SceneJsonObserver::handlePrimitiveBool(bool value) {
   }
   if (path == Path::SynthAutomationLane && lastKey_ == "enabled") {
     automationEnabled_ = value;
-    if (automationParam_ >= 0 && automationParam_ < static_cast<int>(TB303ParamId::Count)) {
-      bool useBankB = inSynthBankB();
-      int bankIdx = currentIndexFor(useBankB ? Path::SynthBBanks : Path::SynthABanks);
-      if (bankIdx < 0) bankIdx = 0;
-      int patternIdx = currentIndexFor(useBankB ? Path::SynthBBank : Path::SynthABank);
-      if (patternIdx < 0 || patternIdx >= Bank<SynthPattern>::kPatterns ||
-          bankIdx < 0 || bankIdx >= kBankCount) {
-        return;
-      }
-      SynthPattern& pattern = useBankB ? target_.synthBBanks[bankIdx].patterns[patternIdx]
-                                       : target_.synthABanks[bankIdx].patterns[patternIdx];
-      pattern.automation[automationParam_].enabled = automationEnabled_;
-    }
+    if (synthAutomationLane_) synthAutomationLane_->enabled = value;
     return;
   }
   if (path == Path::DrumAutomationLane && lastKey_ == "enabled") {
@@ -1184,22 +1152,23 @@ void SceneJsonObserver::onString(const std::string& value) {
     drumEngineName_ = value;
     return;
   }
-  if (path == Path::SynthAutomationOptions) {
-    if (automationParam_ < 0 || automationParam_ >= static_cast<int>(TB303ParamId::Count)) return;
-    bool useBankB = inSynthBankB();
-    int bankIdx = currentIndexFor(useBankB ? Path::SynthBBanks : Path::SynthABanks);
-    if (bankIdx < 0) bankIdx = 0;
-    int patternIdx = currentIndexFor(useBankB ? Path::SynthBBank : Path::SynthABank);
-    if (patternIdx < 0 || patternIdx >= Bank<SynthPattern>::kPatterns ||
-        bankIdx < 0 || bankIdx >= kBankCount) {
-      return;
+  if (path == Path::SynthAutomationLane && lastKey_ == "param") {
+    if (auto* pattern = synthAutomationPattern()) {
+      for (int id = 0; id < static_cast<int>(TB303ParamId::Count); ++id) {
+        if (value != synthParameterKey(static_cast<TB303ParamId>(id))) continue;
+        synthAutomationLane_ = &pattern->automation[id];
+        synthAutomationLane_->clear();
+        synthAutomationLane_->enabled = automationEnabled_;
+        return;
+      }
+      pattern->unavailableAutomation.push_back({value, {}});
+      synthAutomationLane_ = &pattern->unavailableAutomation.back().lane;
+      synthAutomationLane_->enabled = automationEnabled_;
     }
-    int optionIdx = stack_[stackSize_ - 1].index;
-    if (optionIdx < 0 || optionIdx >= kAutomationMaxOptions) return;
-    SynthPattern& pattern = useBankB ? target_.synthBBanks[bankIdx].patterns[patternIdx]
-                                     : target_.synthABanks[bankIdx].patterns[patternIdx];
-    AutomationLane& lane = pattern.automation[automationParam_];
-    lane.setOptionLabel(optionIdx, value.c_str());
+    return;
+  }
+  if (path == Path::SynthAutomationOptions && synthAutomationLane_) {
+    synthAutomationLane_->setOptionLabel(stack_[stackSize_ - 1].index, value.c_str());
     return;
   }
   if (path == Path::DrumAutomationLane && lastKey_ == "param") {
@@ -1211,6 +1180,15 @@ void SceneJsonObserver::onString(const std::string& value) {
   } else if (path == Path::DrumAutomationOptions && drumAutomationLane_) {
     drumAutomationLane_->setOptionLabel(stack_[stackSize_ - 1].index, value.c_str());
   }
+}
+
+SynthPattern* SceneJsonObserver::synthAutomationPattern() {
+  const bool partB = inSynthBankB();
+  int bank = currentIndexFor(partB ? Path::SynthBBanks : Path::SynthABanks);
+  if (bank < 0) bank = 0;
+  const int pattern = currentIndexFor(partB ? Path::SynthBBank : Path::SynthABank);
+  if (bank >= kBankCount || pattern < 0 || pattern >= Bank<SynthPattern>::kPatterns) return nullptr;
+  return &(partB ? target_.synthBBanks : target_.synthABanks)[bank].patterns[pattern];
 }
 
 DrumPatternSet* SceneJsonObserver::drumAutomationPattern() {
@@ -1314,6 +1292,8 @@ int SceneJsonObserver::loopStartRow() const { return loopStartRow_; }
 int SceneJsonObserver::loopEndRow() const { return loopEndRow_; }
 
 const std::string& SceneJsonObserver::drumEngineName() const { return drumEngineName_; }
+
+SceneManager::~SceneManager() { clearSceneData(scene_); }
 
 void SceneManager::loadDefaultScene() {
   drumPatternIndex_ = 0;
@@ -1778,8 +1758,13 @@ bool SceneManager::loadSceneEventedWithReader(JsonVisitor::NextChar nextChar) {
   };
   for (int bank = 0; bank < kBankCount; ++bank) {
     releaseBank(previousScene->drumBanks[bank]);
+    for (const auto& pattern : previousScene->drumBanks[bank].patterns)
+      for (const auto& entry : pattern.kitAutomation) pool.releaseAllocation(entry.lane);
     releaseBank(previousScene->synthABanks[bank]);
     releaseBank(previousScene->synthBBanks[bank]);
+    for (const auto* synth : {&previousScene->synthABanks[bank], &previousScene->synthBBanks[bank]})
+      for (const auto& pattern : synth->patterns)
+        for (const auto& entry : pattern.unavailableAutomation) pool.releaseAllocation(entry.lane);
   }
   clearSceneData(scene_);
 

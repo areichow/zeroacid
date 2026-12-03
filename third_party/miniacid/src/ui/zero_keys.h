@@ -4,9 +4,17 @@
 #include <cctype>
 #include <functional>
 #include <string>
+#include <vector>
 #include "../dsp/miniacid_engine.h"
 
 namespace zero_keys {
+
+struct HelpBinding {
+  std::string action;
+  std::string description;
+  std::string binding;
+};
+inline std::function<std::vector<HelpBinding>(const std::string&)> help_bindings;
 
 inline std::function<std::string(const std::string&, const char*)> shortcut_label;
 inline std::string label(const std::string& action, const char* fallback) {
@@ -29,6 +37,14 @@ struct Pair {
 };
 
 // The first key is physically above the second on the Zero.
+inline constexpr Pair drumSettingsPairs[] = {{"A/Z"}, {"S/X"}, {"D/C"}, {"F/V"}, {"G/B"}};
+inline constexpr const char* drumSettingsActions[] = {"drive", "compression", "sustain", "reverb", "tail"};
+inline std::string drumSettingsPairLabel(int row) {
+  std::string action = std::string("drum_settings.") + drumSettingsActions[row];
+  const auto& keys = drumSettingsPairs[row].label;
+  const char up[] = {keys[0], '\0'};
+  return pairLabel(action + "_up", up, action + "_down", keys + 2);
+}
 inline constexpr Pair cutoff{"D/Z", 'A'};
 inline constexpr Pair resonance{"F/X", 'S'};
 inline constexpr Pair envelope{"G/C"};

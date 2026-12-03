@@ -52,6 +52,7 @@ bool canRepeat(const UIEvent& event) {
   // Continuous adjustments and cell clearing may repeat. Transport, mutes,
   // pattern slots and other toggles remain one action per press.
   const auto key = std::tolower(static_cast<unsigned char>(event.key));
+  for (const auto& pair : zero_keys::drumSettingsPairs) if (pair.direction(event.key)) return true;
   return zero_keys::cutoff.direction(event.key) ||
          zero_keys::resonance.direction(event.key) ||
          zero_keys::envelope.direction(event.key) ||
@@ -122,9 +123,9 @@ MiniAcidDisplay::MiniAcidDisplay(IGfx& gfx, MiniAcid& mini_acid)
   splash_start_ms_ = nowMillis();
   gfx_.setFont(GfxFont::kFont5x7);
 
-  pages_.push_back(std::make_unique<Synth303ParamsPage>(gfx_, mini_acid_, audio_guard_, 0));
+  pages_.push_back(std::make_unique<SynthControlsPage>(gfx_, mini_acid_, audio_guard_, 0));
   pages_.push_back(std::make_unique<PatternEditPage>(gfx_, mini_acid_, audio_guard_, 0));
-  pages_.push_back(std::make_unique<Synth303ParamsPage>(gfx_, mini_acid_, audio_guard_, 1));
+  pages_.push_back(std::make_unique<SynthControlsPage>(gfx_, mini_acid_, audio_guard_, 1));
   pages_.push_back(std::make_unique<PatternEditPage>(gfx_, mini_acid_, audio_guard_, 1));
   pages_.push_back(std::make_unique<DrumSequencerPage>(gfx_, mini_acid_, audio_guard_));
   pages_.push_back(std::make_unique<SongPage>(gfx_, mini_acid_, audio_guard_));
@@ -162,12 +163,14 @@ void MiniAcidDisplay::dismissSplash() {
 
 void MiniAcidDisplay::nextPage() {
   page_index_ = (page_index_ + 1) % static_cast<int>(pages_.size());
+  if (auto* cards = pages_[page_index_]->asMultiPage()) cards->enter();
   help_dialog_visible_ = false;
   help_dialog_.reset();
 }
 
 void MiniAcidDisplay::previousPage() {
   page_index_ = (page_index_ - 1 + static_cast<int>(pages_.size())) % static_cast<int>(pages_.size());
+  if (auto* cards = pages_[page_index_]->asMultiPage()) cards->enter();
   help_dialog_visible_ = false;
   help_dialog_.reset();
 }
@@ -225,14 +228,15 @@ void MiniAcidDisplay::update() {
       transport_bpm_header_->draw(gfx_);
     }
 
-    const auto rec = header.removeFromRight(gfx_.textWidth("REC") + 8);
     if ((recordingIndicator_ && recordingIndicator_()) ||
         (audio_recorder_ && audio_recorder_->isRecording())) {
+      const auto rec = header.removeFromRight(gfx_.textWidth("REC") + 8);
       gfx_.fillRect(rec.x + 1, titleHeight / 2 - 2, 4, 4, COLOR_RECORD);
       gfx_.setTextColor(COLOR_RECORD);
       gfx_.drawText(rec.x + 7, centerTextY(), "REC");
     }
 
+    if (auto* drums = dynamic_cast<DrumSequencerPage*>(pages_[page_index_].get())) drums->syncCards();
     MultiPage* multiPage = pages_[page_index_]->asMultiPage();
     const bool hasSubpages = multiPage && multiPage->pageCount() > 1;
     multipage_indicator_->setVisible(hasSubpages);
@@ -254,8 +258,19 @@ void MiniAcidDisplay::update() {
     gfx_.setTextColor(COLOR_TEXT);
 
     const Rect body(margin, titleHeight + 3, contentW, footerY - titleHeight - 4);
-    pages_[page_index_]->setBoundaries(body);
+    Rect editor = body;
+    if (hasSubpages) editor.w -= 5;
+    pages_[page_index_]->setBoundaries(editor);
     pages_[page_index_]->draw(gfx_);
+    if (hasSubpages) {
+      const int count = multiPage->pageCount();
+      for (int index = 0; index < count; ++index) {
+        const int top = body.y + index * body.h / count;
+        const int bottom = body.y + (index + 1) * body.h / count;
+        gfx_.fillRect(gfx_.width() - 3, top, 3, std::max(1, bottom - top - 1),
+                      index == multiPage->activePageIndex() ? tint : COLOR_MUTED);
+      }
+    }
     if (help_dialog_visible_ && help_dialog_) {
       help_dialog_->setBoundaries(body);
       help_dialog_->draw(gfx_);
@@ -563,11 +578,7 @@ bool MiniAcidDisplay::_handleGlobalKeyEvent(UIEvent& event) {
 std::string MiniAcidDisplay::hotkeyContext() const {
   auto& page = *pages_[page_index_];
   if (help_dialog_visible_ || page.hasModalInput()) return "dialog";
-  const auto* multi = page.asMultiPage();
-  const int subpage = multi ? multi->activePageIndex() : 0;
-  if (page_index_ == 0 || page_index_ == 2) return "params";
-  if (page_index_ == 1 || page_index_ == 3) return subpage ? "automation" : "bass";
-  if (page_index_ == 4) return page.inputContext() ? page.inputContext() : "drums";
+  if (const char* context = page.inputContext()) return context;
   if (page_index_ == 5) return "song";
   return "global";
 }
@@ -669,6 +680,7 @@ bool MiniAcidDisplay::handleEvent(UIEvent event) {
         dialog = std::make_unique<MultiPageHelpDialog>(context);
       }
       if (dialog) {
+        if (zero_keys::help_bindings) dialog->setBindings(zero_keys::help_bindings(hotkeyContext()));
         help_dialog_ = std::move(dialog);
         help_dialog_visible_ = true;
         help_dialog_->setExitRequestedCallback([this]() {

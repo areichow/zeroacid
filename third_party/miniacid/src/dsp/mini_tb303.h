@@ -16,8 +16,20 @@ enum class TB303ParamId : uint8_t {
   Oscillator,
   FilterType,
   MainVolume,
+  Delay,
+  Distortion,
   Count
 };
+
+inline const char* synthParameterKey(TB303ParamId id) {
+  static constexpr const char* keys[] = {
+      "303/track/cutoff", "303/track/resonance", "303/track/env_amount", "303/track/env_decay",
+      "303/track/oscillator", "303/track/filter_type", "303/track/volume",
+      "303/effect/delay", "303/effect/distortion"
+  };
+  static_assert(sizeof(keys) / sizeof(*keys) == static_cast<int>(TB303ParamId::Count));
+  return keys[static_cast<int>(id)];
+}
 
 class TB303Voice {
 public:

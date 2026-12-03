@@ -57,6 +57,10 @@ public:
   }
   const Parameter& parameter(DrumParamId) const override { return volume_; }
   void setParameter(DrumParamId, float value) override { volume_.setValue(value); }
+  void setBpm(float bpm) { w9_engine_set_raw(engine_.get(), "dly_bpm", bpm); }
+  bool setKitParameter(int handle, float value, bool raw) {
+    return w9_engine_set_control(engine_.get(), handle, value, raw);
+  }
 private:
   std::unique_ptr<w9_engine_t> engine_;
   uint32_t mask_ = 0;

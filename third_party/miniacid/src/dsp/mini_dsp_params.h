@@ -9,6 +9,11 @@ public:
   Parameter(const char* label, const char* unit, const char* const* options, int optionCount, int defaultIndex = 0);
 
   const char* label() const;
+  Parameter withLabel(const char* label) const {
+    Parameter copy = *this;
+    copy._label = label;
+    return copy;
+  }
   const char* unit() const;
   float value() const;
   float min() const;

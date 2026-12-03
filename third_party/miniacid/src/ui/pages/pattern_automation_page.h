@@ -19,6 +19,7 @@
 class PatternAutomationPage : public IPage, public IMultiHelpFramesProvider {
  public:
   PatternAutomationPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard, int voice_index);
+  const char* inputContext() const override { return "automation"; }
   void draw(IGfx& gfx) override;
   bool handleEvent(UIEvent& ui_event) override;
   const std::string & getTitle() const override { return title_; }

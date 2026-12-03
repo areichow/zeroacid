@@ -787,6 +787,30 @@ void w8_render(w8_engine_t *e, float *out, int frames)
 
 /* ---- parameters ------------------------------------------------------- */
 
+int w8_set_control(w8_engine_t *e, int handle, int value)
+{
+    if(handle >= 0 && handle < W8_NUM_POTS)
+    {
+        const int p = value < 0 ? 0 : (value > 127 ? 127 : value);
+        if(e->pot[handle] == p) return 1;
+        e->pot[handle] = p;
+        e->potv[handle] = pot_value(handle, p);
+        w8_fx_sync(e);
+        return 1;
+    }
+    if(handle < 0 && handle >= -W8_NUM_ENUMS)
+    {
+        const int slot = -1 - handle;
+        const int max = g_w8_enums[slot].count - 1;
+        const int v = value < 0 ? 0 : (value > max ? max : value);
+        if(e->env[slot] == v) return 1;
+        e->env[slot] = v;
+        w8_fx_sync(e);
+        return 1;
+    }
+    return 0;
+}
+
 int w8_set_param(w8_engine_t *e, const char *key, const char *val)
 {
     /* Tempo for the synced delay. A raw key: it lives on no page and in no
@@ -804,25 +828,10 @@ int w8_set_param(w8_engine_t *e, const char *key, const char *val)
     const int reset = !strcmp(val, "default");
     const int slot = find_pot(key);
     if(slot >= 0)
-    {
-        int p = reset ? g_w8_pots[slot].def : (int)(atof(val) + 0.5f);
-        if(p < 0) p = 0;
-        if(p > 127) p = 127;                 /* clamp, never wrap */
-        e->pot[slot]  = p;
-        e->potv[slot] = pot_value(slot, p);
-        w8_fx_sync(e);
-        return 1;
-    }
+        return w8_set_control(e, slot, reset ? g_w8_pots[slot].def : (int)(atof(val) + 0.5f));
     const int es = find_enum(key);
     if(es >= 0)
-    {
-        int v = reset ? g_w8_enums[es].def : (int)(atof(val) + 0.5f);
-        if(v < 0) v = 0;
-        if(v >= g_w8_enums[es].count) v = g_w8_enums[es].count - 1;
-        e->env[es] = v;
-        w8_fx_sync(e);
-        return 1;
-    }
+        return w8_set_control(e, -1 - es, reset ? g_w8_enums[es].def : (int)(atof(val) + 0.5f));
     return 0;
 }
 

@@ -109,7 +109,8 @@ void ExternalSetup::draw(IGfx& gfx, const platform::ExternalStatus& status, bool
         gfx.drawText(145, y + 1, value.c_str());
     }
     gfx.setTextColor(COLOR_LABEL);
-    const auto hint = zero_keys::label("dialog.confirm", "Enter") + " Edit  Ctrl+S Apply  " +
+    const auto hint = zero_keys::label("dialog.confirm", "Enter") + " Edit  " +
+                      zero_keys::label("global.save", "Ctrl+S") + " Apply  " +
                       zero_keys::label("dialog.close", "Esc") + " Back";
     gfx.drawText(8, gfx.height() - 14, hint.c_str());
 }

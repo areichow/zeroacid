@@ -1,9 +1,9 @@
 // ZeroAcid port of 6W6 by A Thousand Details - https://github.com/athousanddetails/schwung-6W6
 // Modified port; not endorsed by A Thousand Details. See third_party/schwung-6w6/NOTICE.
 #pragma once
+#include <cstdio>
 #include "mini_drumvoices.h"
 #include "sd606_engine.h"
-#include <cstdio>
 
 class Schwung606Voice final : public DrumSynthVoice {
 public:
@@ -43,10 +43,13 @@ public:
   }
   const Parameter& parameter(DrumParamId) const override { return volume_; }
   void setParameter(DrumParamId, float value) override { volume_.setValue(value); }
-  bool setKitParameter(const char* key, int value) {
-    char text[8];
-    std::snprintf(text, sizeof(text), "%d", value);
-    return engine_ && sd606_set_param(engine_, key, text);
+  void setBpm(float bpm) {
+    char value[24];
+    std::snprintf(value, sizeof(value), "%.6g", bpm);
+    if (engine_) sd606_set_param(engine_, "dly_bpm", value);
+  }
+  bool setKitParameter(int handle, int value) {
+    return engine_ && sd606_set_control(engine_, handle, value);
   }
 private:
   sd606_engine_t* engine_;

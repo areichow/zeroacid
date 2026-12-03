@@ -734,120 +734,206 @@ static const struct { const char *k; unsigned char voice, dly; } g_send_keys[] =
 };
 #define W9_SEND_KEYS ((int)(sizeof(g_send_keys)/sizeof(g_send_keys[0])))
 
-int w9_engine_set_raw(w9_engine_t *e, const char *key, const float value)
+/* Resolved control IDs stay internal to this build. Scenes use upstream keys. */
+enum {
+    CONTROL_REV_DECAY,
+    CONTROL_REV_TONE,
+    CONTROL_REV_LEVEL,
+    CONTROL_REV_HPF,
+    CONTROL_DLY_TIME,
+    CONTROL_DLY_BPM,
+    CONTROL_DLY_FDBK,
+    CONTROL_DLY_TONE,
+    CONTROL_DLY_LEVEL,
+    CONTROL_DLY_HPF,
+    CONTROL_RS_DECAY,
+    CONTROL_RS_VOLUME,
+    CONTROL_RS_SATURATION,
+    CONTROL_RS_TUNE,
+    CONTROL_RS_TUNE2,
+    CONTROL_RS_RES,
+    CONTROL_RS_NOISE,
+    CONTROL_HC_DECAY,
+    CONTROL_HC_SPREAD,
+    CONTROL_HC_VOLUME,
+    CONTROL_HC_TONE_DECAY,
+    CONTROL_HC_TUNE,
+    CONTROL_HC_TAIL,
+    CONTROL_HC_DRIVE,
+    CONTROL_OHH_DECAY_CLOSED,
+    CONTROL_RS_DIST_TYPE,
+    CONTROL_HC_DIST_TYPE,
+    CONTROL_MASTER_DRIVE,
+    CONTROL_MASTER_DIST,
+    CONTROL_MASTER_COMP,
+    CONTROL_VOLUME,
+    CONTROL_ACCENT,
+    CONTROL_VEL_DEPTH,
+    CONTROL_SEND,
+    CONTROL_BT = CONTROL_SEND + W9_SEND_KEYS,
+    CONTROL_SAMPLER = CONTROL_BT + W9_NUM_INSTRUMENTS * W9_BT_FIELD_COUNT,
+};
+
+static int resolve_raw_control(const char *key)
 {
     for(int i=0; i<W9_SEND_KEYS; ++i)
-        if(!strcmp(key, g_send_keys[i].k))
-        {
-            float *a = g_send_keys[i].dly ? e->send_dly : e->send_rev;
-            a[g_send_keys[i].voice] = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
-            return 1;
-        }
-    if(!strcmp(key, "rev_decay")) { e->verb.decay = value; return 1; }
-    if(!strcmp(key, "rev_tone"))  { e->verb.tone = value; return 1; }
-    if(!strcmp(key, "rev_level")) { e->verb.level = value; return 1; }
-    if(!strcmp(key, "rev_hpf"))
-    {
-        e->verb.hpf_hz = value;
-        wa_biquad_set(&e->verb.hp, WA_HIGHPASS, value, 0.7071f, 0.0f, e->sample_rate);
-        return 1;
-    }
-    if(!strcmp(key, "dly_time"))
-    {
-        e->dly.divi = value < 0.0f ? 0.0f
-                    : (value > W9_DLY_DIVS - 1 ? W9_DLY_DIVS - 1 : value);
-        w9_dly_retime(&e->dly, e->sample_rate);
-        return 1;
-    }
-    if(!strcmp(key, "dly_bpm"))
-    {
-        e->dly.bpm = value;
-        w9_dly_retime(&e->dly, e->sample_rate);
-        return 1;
-    }
-    if(!strcmp(key, "dly_fdbk"))  { e->dly.fdbk = value; return 1; }
-    if(!strcmp(key, "dly_tone"))  { e->dly.tone = value; return 1; }
-    if(!strcmp(key, "dly_level")) { e->dly.level = value; return 1; }
-    if(!strcmp(key, "dly_hpf"))
-    {
-        e->dly.hpf_hz = value;
-        wa_biquad_set(&e->dly.hp, WA_HIGHPASS, value, 0.7071f, 0.0f, e->sample_rate);
-        return 1;
-    }
-
+        if(!strcmp(key, g_send_keys[i].k)) return CONTROL_SEND + i;
     for(int i=0; i<W9_NUM_INSTRUMENTS; ++i)
-        {
-            char pre[16];
-            snprintf(pre, sizeof(pre), "%s_c_", w9_trigger_names[i]);
-            const size_t plen = strlen(pre);
-            if(strncmp(key, pre, plen)) continue;
-            for(size_t k=0; k<W9_BT_FIELD_COUNT; ++k)
-            {
-                if(strcmp(key + plen, g_bt_fields[k].n)) continue;
-                *(float*)((char*)&e->bt[i] + g_bt_fields[k].off) = value;
-                wa_biquad_set(&e->bt[i].click_lp, WA_LOWPASS,
-                              e->bt[i].click_tone > 0.0f ? e->bt[i].click_tone : 3000.0f,
-                              0.7071f, 0.0f, e->sample_rate);
-                wa_biquad_set(&e->bt[i].noise_hpf, WA_HIGHPASS,
-                              e->bt[i].noise_hp > 0.0f ? e->bt[i].noise_hp : 800.0f,
-                              0.7071f, 0.0f, e->sample_rate);
-                return 1;
-            }
-        }
     {
-        w9_rim909_t *r9 = &e->rim909; w9_clap909_t *c9 = &e->clap909;
-        if(!strcmp(key,"rs_decay"))     { r9->decay = value; return 1; }
-        if(!strcmp(key,"rs_volume"))    { r9->level = value; return 1; }
-        if(!strcmp(key,"rs_saturation")){ r9->drive = value; return 1; }
-        if(!strcmp(key,"rs_tune"))      { r9->tune = value;  w9_rim909_retune(r9); return 1; }
-        if(!strcmp(key,"rs_tune2"))     { r9->tune2 = value; w9_rim909_retune(r9); return 1; }
-        if(!strcmp(key,"rs_res"))       { r9->res = value;   w9_rim909_retune(r9); return 1; }
-        if(!strcmp(key,"rs_noise"))     { r9->noise_mix = value; return 1; }
-        if(!strcmp(key,"hc_decay"))     { c9->tail_decay = value; return 1; }
-        if(!strcmp(key,"hc_spread"))    { c9->spread = value; return 1; }
-        if(!strcmp(key,"hc_volume"))    { c9->level = value; return 1; }
-        if(!strcmp(key,"hc_tone_decay")){ c9->burst_decay = value; return 1; }
-        if(!strcmp(key,"hc_tune"))      { c9->tune = value; w9_clap909_retune(c9); return 1; }
-        if(!strcmp(key,"hc_tail"))      { c9->tail_level = value; return 1; }
-        if(!strcmp(key,"hc_drive"))     { c9->drive = value; return 1; }
+        char prefix[16];
+        snprintf(prefix, sizeof(prefix), "%s_c_", w9_trigger_names[i]);
+        const size_t len = strlen(prefix);
+        if(strncmp(key, prefix, len)) continue;
+        for(size_t field=0; field<W9_BT_FIELD_COUNT; ++field)
+            if(!strcmp(key + len, g_bt_fields[field].n))
+                return CONTROL_BT + i * W9_BT_FIELD_COUNT + field;
     }
-
-    /* Patches saved before the closed hat became its own voice carry its decay
-     * as ohh_decay_closed. Keep accepting it. */
-    if(!strcmp(key, "ohh_decay_closed")) { e->sampler[W9_SAMP_CHH].decay = value; return 1; }
-
-    static const char *sn[W9_NUM_SAMPLERS] = { "ohh", "rc", "cr", "chh" };
+    if(!strcmp(key, "rev_decay")) return CONTROL_REV_DECAY;
+    if(!strcmp(key, "rev_tone")) return CONTROL_REV_TONE;
+    if(!strcmp(key, "rev_level")) return CONTROL_REV_LEVEL;
+    if(!strcmp(key, "rev_hpf")) return CONTROL_REV_HPF;
+    if(!strcmp(key, "dly_time")) return CONTROL_DLY_TIME;
+    if(!strcmp(key, "dly_bpm")) return CONTROL_DLY_BPM;
+    if(!strcmp(key, "dly_fdbk")) return CONTROL_DLY_FDBK;
+    if(!strcmp(key, "dly_tone")) return CONTROL_DLY_TONE;
+    if(!strcmp(key, "dly_level")) return CONTROL_DLY_LEVEL;
+    if(!strcmp(key, "dly_hpf")) return CONTROL_DLY_HPF;
+    if(!strcmp(key, "rs_decay")) return CONTROL_RS_DECAY;
+    if(!strcmp(key, "rs_volume")) return CONTROL_RS_VOLUME;
+    if(!strcmp(key, "rs_saturation")) return CONTROL_RS_SATURATION;
+    if(!strcmp(key, "rs_tune")) return CONTROL_RS_TUNE;
+    if(!strcmp(key, "rs_tune2")) return CONTROL_RS_TUNE2;
+    if(!strcmp(key, "rs_res")) return CONTROL_RS_RES;
+    if(!strcmp(key, "rs_noise")) return CONTROL_RS_NOISE;
+    if(!strcmp(key, "hc_decay")) return CONTROL_HC_DECAY;
+    if(!strcmp(key, "hc_spread")) return CONTROL_HC_SPREAD;
+    if(!strcmp(key, "hc_volume")) return CONTROL_HC_VOLUME;
+    if(!strcmp(key, "hc_tone_decay")) return CONTROL_HC_TONE_DECAY;
+    if(!strcmp(key, "hc_tune")) return CONTROL_HC_TUNE;
+    if(!strcmp(key, "hc_tail")) return CONTROL_HC_TAIL;
+    if(!strcmp(key, "hc_drive")) return CONTROL_HC_DRIVE;
+    if(!strcmp(key, "ohh_decay_closed")) return CONTROL_OHH_DECAY_CLOSED;
+    if(!strcmp(key, "rs_dist_type")) return CONTROL_RS_DIST_TYPE;
+    if(!strcmp(key, "hc_dist_type")) return CONTROL_HC_DIST_TYPE;
+    if(!strcmp(key, "master_drive")) return CONTROL_MASTER_DRIVE;
+    if(!strcmp(key, "master_dist")) return CONTROL_MASTER_DIST;
+    if(!strcmp(key, "master_comp")) return CONTROL_MASTER_COMP;
+    if(!strcmp(key, "volume")) return CONTROL_VOLUME;
+    if(!strcmp(key, "accent")) return CONTROL_ACCENT;
+    if(!strcmp(key, "vel_depth")) return CONTROL_VEL_DEPTH;
+    static const char *const sampler_names[] = { "ohh", "rc", "cr", "chh" };
+    static const char *const fields[] = { "decay", "volume", "pitch", "decay_closed", "drive", "dist_type" };
     for(int i=0; i<W9_NUM_SAMPLERS; ++i)
     {
-        char buf[32];
-        snprintf(buf, sizeof(buf), "%s_decay", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].decay = value; return 1; }
-        snprintf(buf, sizeof(buf), "%s_volume", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].volume = value; return 1; }
-        snprintf(buf, sizeof(buf), "%s_pitch", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].pitch = value; return 1; }
-        snprintf(buf, sizeof(buf), "%s_decay_closed", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].decay_closed = value; return 1; }
-        snprintf(buf, sizeof(buf), "%s_drive", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].drive = value; return 1; }
-        snprintf(buf, sizeof(buf), "%s_dist_type", sn[i]);
-        if(!strcmp(key, buf)) { e->sampler[i].dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); return 1; }
+        char prefix[8];
+        snprintf(prefix, sizeof(prefix), "%s_", sampler_names[i]);
+        const size_t len = strlen(prefix);
+        if(strncmp(key, prefix, len)) continue;
+        for(int field=0; field<6; ++field)
+            if(!strcmp(key + len, fields[field])) return CONTROL_SAMPLER + i * 6 + field;
     }
+    return -1;
+}
 
-    if(!strcmp(key, "rs_dist_type")) { e->rim909.dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); return 1; }
-    if(!strcmp(key, "hc_dist_type")) { e->clap909.dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); return 1; }
-
-    if(!strcmp(key, "master_drive")) { e->master.drive = value; return 1; }
-    if(!strcmp(key, "master_dist"))  { e->master.dist_mode = value < 0 ? 0 : (value > 7 ? 7 : value); return 1; }
-    if(!strcmp(key, "master_comp")) { e->master.comp = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); return 1; }
-    if(!strcmp(key, "volume")) { e->master.volume = value; return 1; }
-    if(!strcmp(key, "accent")) { e->master.accent = value; return 1; }
-    if(!strcmp(key, "vel_depth"))
+static int set_raw_control(w9_engine_t *e, int control, float value)
+{
+    if(control >= CONTROL_SAMPLER)
     {
-        e->master.vel_depth = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+        const int index = (control - CONTROL_SAMPLER) / 6;
+        if(index >= W9_NUM_SAMPLERS) return 0;
+        w9_sampler_t *sampler = &e->sampler[index];
+        switch((control - CONTROL_SAMPLER) % 6)
+        {
+            case 0: sampler->decay = value; break;
+            case 1: sampler->volume = value; break;
+            case 2: sampler->pitch = value; break;
+            case 3: sampler->decay_closed = value; break;
+            case 4: sampler->drive = value; break;
+            case 5: sampler->dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); break;
+        }
         return 1;
     }
-    return 0;
+    if(control >= CONTROL_BT)
+    {
+        const unsigned index = control - CONTROL_BT;
+        w9_bt_t *voice = &e->bt[index / W9_BT_FIELD_COUNT];
+        const bt_field_t *field = &g_bt_fields[index % W9_BT_FIELD_COUNT];
+        *(float*)((char*)voice + field->off) = value;
+        wa_biquad_set(&voice->click_lp, WA_LOWPASS, voice->click_tone > 0.0f ? voice->click_tone : 3000.0f,
+                      0.7071f, 0.0f, e->sample_rate);
+        wa_biquad_set(&voice->noise_hpf, WA_HIGHPASS, voice->noise_hp > 0.0f ? voice->noise_hp : 800.0f,
+                      0.7071f, 0.0f, e->sample_rate);
+        return 1;
+    }
+    if(control >= CONTROL_SEND)
+    {
+        const int index = control - CONTROL_SEND;
+        float *send = g_send_keys[index].dly ? e->send_dly : e->send_rev;
+        send[g_send_keys[index].voice] = value < 0 ? 0 : (value > 1 ? 1 : value);
+        return 1;
+    }
+    switch(control)
+    {
+        case CONTROL_REV_DECAY: e->verb.decay = value; return 1;
+        case CONTROL_REV_TONE: e->verb.tone = value; return 1;
+        case CONTROL_REV_LEVEL: e->verb.level = value; return 1;
+        case CONTROL_REV_HPF:
+            e->verb.hpf_hz = value;
+            wa_biquad_set(&e->verb.hp, WA_HIGHPASS, value, 0.7071f, 0.0f, e->sample_rate);
+            return 1;
+
+        case CONTROL_DLY_TIME:
+            e->dly.divi = value < 0.0f ? 0.0f
+                        : (value > W9_DLY_DIVS - 1 ? W9_DLY_DIVS - 1 : value);
+            w9_dly_retime(&e->dly, e->sample_rate);
+            return 1;
+
+        case CONTROL_DLY_BPM:
+            e->dly.bpm = value;
+            w9_dly_retime(&e->dly, e->sample_rate);
+            return 1;
+
+        case CONTROL_DLY_FDBK: e->dly.fdbk = value; return 1;
+        case CONTROL_DLY_TONE: e->dly.tone = value; return 1;
+        case CONTROL_DLY_LEVEL: e->dly.level = value; return 1;
+        case CONTROL_DLY_HPF:
+            e->dly.hpf_hz = value;
+            wa_biquad_set(&e->dly.hp, WA_HIGHPASS, value, 0.7071f, 0.0f, e->sample_rate);
+            return 1;
+
+        case CONTROL_RS_DECAY: e->rim909.decay = value; return 1;
+        case CONTROL_RS_VOLUME: e->rim909.level = value; return 1;
+        case CONTROL_RS_SATURATION: e->rim909.drive = value; return 1;
+        case CONTROL_RS_TUNE: e->rim909.tune = value;  w9_rim909_retune(&e->rim909); return 1;
+        case CONTROL_RS_TUNE2: e->rim909.tune2 = value; w9_rim909_retune(&e->rim909); return 1;
+        case CONTROL_RS_RES: e->rim909.res = value;   w9_rim909_retune(&e->rim909); return 1;
+        case CONTROL_RS_NOISE: e->rim909.noise_mix = value; return 1;
+        case CONTROL_HC_DECAY: e->clap909.tail_decay = value; return 1;
+        case CONTROL_HC_SPREAD: e->clap909.spread = value; return 1;
+        case CONTROL_HC_VOLUME: e->clap909.level = value; return 1;
+        case CONTROL_HC_TONE_DECAY: e->clap909.burst_decay = value; return 1;
+        case CONTROL_HC_TUNE: e->clap909.tune = value; w9_clap909_retune(&e->clap909); return 1;
+        case CONTROL_HC_TAIL: e->clap909.tail_level = value; return 1;
+        case CONTROL_HC_DRIVE: e->clap909.drive = value; return 1;
+        case CONTROL_OHH_DECAY_CLOSED: e->sampler[W9_SAMP_CHH].decay = value; return 1;
+        case CONTROL_RS_DIST_TYPE: e->rim909.dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); return 1;
+        case CONTROL_HC_DIST_TYPE: e->clap909.dist_type = value < 0 ? 0 : (value > 6 ? 6 : value); return 1;
+        case CONTROL_MASTER_DRIVE: e->master.drive = value; return 1;
+        case CONTROL_MASTER_DIST: e->master.dist_mode = value < 0 ? 0 : (value > 7 ? 7 : value); return 1;
+        case CONTROL_MASTER_COMP: e->master.comp = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); return 1;
+        case CONTROL_VOLUME: e->master.volume = value; return 1;
+        case CONTROL_ACCENT: e->master.accent = value; return 1;
+        case CONTROL_VEL_DEPTH:
+            e->master.vel_depth = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+            return 1;
+
+        default: return 0;
+    }
+}
+
+int w9_engine_set_raw(w9_engine_t *e, const char *key, float value)
+{
+    return set_raw_control(e, resolve_raw_control(key), value);
 }
 
 int w9_engine_get_raw(const w9_engine_t *e, const char *key, float *out)
@@ -1056,20 +1142,41 @@ void w9_engine_seed_pots(w9_engine_t *e)
     }
 }
 
-int w9_engine_set_param(w9_engine_t *e, const char *key, const float pot)
+/* Low bits store a one-based pot slot. Zero means the setter takes raw units. */
+enum { CONTROL_POT_BITS = 8, CONTROL_POT_MASK = (1 << CONTROL_POT_BITS) - 1 };
+_Static_assert(W9_POT_COUNT <= CONTROL_POT_MASK, "too many 9W9 pots");
+
+int w9_engine_control_handle(const char *key)
 {
-    if(is_enum_key(key))
-        return w9_engine_set_raw(e, key, pot);
+    const int raw = resolve_raw_control(pot_alias(key));
+    if(raw < 0) return -1;
+    const int slot = is_enum_key(key) ? -1 : pot_index(key);
+    return (raw << CONTROL_POT_BITS) | (slot + 1);
+}
 
-    const int idx = pot_index(key);
-    if(idx < 0)
-        return w9_engine_set_raw(e, key, pot);   /* unknown: treat as raw */
+int w9_engine_set_control(w9_engine_t *e, int handle, float value, int raw)
+{
+    if(handle < 0) return 0;
+    const int slot = (handle & CONTROL_POT_MASK) - 1;
+    if(slot >= W9_POT_COUNT) return 0;
+    if(slot >= 0)
+    {
+        if(raw)
+            e->pots[slot] = (unsigned char)w9_value_to_pot(&g_w9_pots[slot], value);
+        else
+        {
+            const int pos = (int)(value + 0.5f);
+            const int clamped = pos < 0 ? 0 : (pos > 127 ? 127 : pos);
+            e->pots[slot] = (unsigned char)clamped;
+            value = w9_pot_to_value(&g_w9_pots[slot], clamped);
+        }
+    }
+    return set_raw_control(e, handle >> CONTROL_POT_BITS, value);
+}
 
-    int p = (int)(pot + 0.5f);
-    if(p < 0)   p = 0;
-    if(p > 127) p = 127;
-    e->pots[idx] = (unsigned char)p;
-    return w9_engine_set_raw(e, key, w9_pot_to_value(&g_w9_pots[idx], p));
+int w9_engine_set_param(w9_engine_t *e, const char *key, float pot)
+{
+    return w9_engine_set_control(e, w9_engine_control_handle(key), pot, 0);
 }
 
 int w9_engine_get_param(const w9_engine_t *e, const char *key, float *pot)

@@ -1,3 +1,4 @@
+#include <string_view>
 #include "drum_lane_names.h"
 #include "zero_keys.h"
 #include "drum_sequencer_page.h"
@@ -317,6 +318,8 @@ class LabelValueComponent : public FocusableComponent {
 
 class DrumSequencerMainPage : public IPage {
  public:
+  std::string cardId() const override { return "drum-sequencer"; }
+  const char* inputContext() const override { return "drums"; }
   DrumSequencerMainPage(MiniAcid& mini_acid, AudioGuard& audio_guard);
   void draw(IGfx& gfx) override;
   bool handleEvent(UIEvent& ui_event) override;
@@ -356,6 +359,7 @@ class DrumSequencerMainPage : public IPage {
 
 class DrumSettingsPage : public IPage {
  public:
+  std::string cardId() const override { return "drum-bus"; }
   const char* inputContext() const override { return "drum_settings"; }
   DrumSettingsPage(MiniAcid& mini_acid, AudioGuard& audio_guard);
   bool handleEvent(UIEvent& ui_event) override;
@@ -1052,11 +1056,11 @@ void DrumSettingsPage::draw(IGfx& gfx) {
     }
     gfx.drawText(text_x, shortcut_y, text);
   };
-  if (distortion_knob_) drawShortcut(distortion_knob_->getBoundaries(), "A/Z");
-  if (compression_knob_) drawShortcut(compression_knob_->getBoundaries(), "S/X");
-  if (transient_sustain_knob_) drawShortcut(transient_sustain_knob_->getBoundaries(), "D/C");
-  if (reverb_mix_knob_) drawShortcut(reverb_mix_knob_->getBoundaries(), "F/V");
-  if (reverb_decay_knob_) drawShortcut(reverb_decay_knob_->getBoundaries(), "G/B");
+  if (distortion_knob_) drawShortcut(distortion_knob_->getBoundaries(), zero_keys::drumSettingsPairLabel(0).c_str());
+  if (compression_knob_) drawShortcut(compression_knob_->getBoundaries(), zero_keys::drumSettingsPairLabel(1).c_str());
+  if (transient_sustain_knob_) drawShortcut(transient_sustain_knob_->getBoundaries(), zero_keys::drumSettingsPairLabel(2).c_str());
+  if (reverb_mix_knob_) drawShortcut(reverb_mix_knob_->getBoundaries(), zero_keys::drumSettingsPairLabel(3).c_str());
+  if (reverb_decay_knob_) drawShortcut(reverb_decay_knob_->getBoundaries(), zero_keys::drumSettingsPairLabel(4).c_str());
 
   // DEBUG: draw red rect around bounds
   // gfx.drawRect(bounds.x, bounds.y, bounds.w, bounds.h, COLOR_RECORD);
@@ -1132,56 +1136,112 @@ void DrumSettingsPage::withAudioGuard(const std::function<void()>& fn) {
   fn();
 }
 
-class KitControlPage : public IPage {
+class KitControlPage : public IPage, public IMultiHelpFramesProvider {
  public:
-  KitControlPage(MiniAcid& engine, AudioGuard& guard, int handle)
-      : engine_(engine), guard_(guard), handle_(handle) {}
+  KitControlPage(MiniAcid& engine, AudioGuard& guard, int first, int last, int part, int total)
+      : engine_(engine), guard_(guard), first_(first), last_(last) {
+    const auto& descriptor = kitParameters()[first];
+    const size_t start = descriptor.key.find('/') + 1;
+    id_ = descriptor.key.substr(start, descriptor.key.find('/', start) - start) + "/" + std::to_string(part);
+    title_ = engine_.currentDrumEngineName() + " / " + descriptor.group;
+    if (total > 1) title_ += " " + std::to_string(part) + "/" + std::to_string(total);
+  }
 
   const char* inputContext() const override { return "drum_settings"; }
+  std::string cardId() const override { return id_; }
   const std::string& getTitle() const override { return title_; }
 
   bool handleEvent(UIEvent& event) override {
-    if (event.event_type != MINIACID_KEY_DOWN || event.alt || event.ctrl || event.meta ||
-        !engine_.is6W6()) return false;
-    int delta = event.key == 'a' ? 1 : event.key == 'z' ? -1 : 0;
-    if (!delta) return false;
-    const auto change = [&] {
-      engine_.setKitParameter(handle_, engine_.kitParameterBase(handle_) + delta);
-    };
-    if (guard_) guard_(change);
-    else change();
-    return true;
+    if (event.event_type != MINIACID_KEY_DOWN || event.alt || event.ctrl || event.meta) return false;
+    for (int handle = first_; handle < last_; ++handle) {
+      const int delta = zero_keys::drumSettingsPairs[handle - first_].direction(event.key);
+      if (!delta) continue;
+      const auto change = [&] {
+        const auto& control = kitParameters()[handle].control;
+        engine_.setKitParameter(handle, engine_.kitParameterBase(handle) + delta * control.step());
+      };
+      if (guard_) guard_(change);
+      else change();
+      return true;
+    }
+    return false;
   }
 
-  void draw(IGfx& gfx) override {
-    const auto bounds = getBoundaries();
-    gfx.setTextColor(COLOR_LABEL);
-    if (!engine_.is6W6()) {
-      gfx.drawText(bounds.x + 4, bounds.y + 8, "Select the 6W6 kit in Drum Bus.");
-      return;
-    }
-    const auto& control = kitParameters()[handle_].control;
-    gfx.drawText(bounds.x + 4, bounds.y + 8, control.label());
-    gfx.setTextColor(COLOR_DRUM);
-    const auto value = std::to_string(static_cast<int>(engine_.kitParameterBase(handle_)));
-    gfx.drawText(bounds.x + 112, bounds.y + 8, value.c_str());
-    gfx.drawText(bounds.x + 240, bounds.y + 8, "A / Z");
-  }
+  void draw(IGfx& gfx) override { drawControls(gfx, getBoundaries(), true); }
+  int getHelpFrameCount() const override { return 1; }
+  void drawHelpFrame(IGfx& gfx, int, Rect bounds) const override { drawControls(gfx, bounds, false); }
 
  private:
+  void drawControls(IGfx& gfx, Rect bounds, bool showValues) const {
+    const int rowHeight = gfx.fontHeight() + 9;
+    for (int handle = first_; handle < last_; ++handle) {
+      const int row = handle - first_;
+      const int y = bounds.y + 5 + row * rowHeight;
+      const auto& descriptor = kitParameters()[handle];
+      auto control = descriptor.control;
+      control.setValue(engine_.kitParameterBase(handle));
+      gfx.fillRect(bounds.x, y, bounds.w, rowHeight - 2, COLOR_PANEL);
+      gfx.setTextColor(COLOR_LABEL);
+      gfx.drawText(bounds.x + 5, y + 3, control.label());
+      const auto keys = zero_keys::drumSettingsPairLabel(row);
+      gfx.drawText(bounds.x + bounds.w - 5 - gfx.textWidth(keys.c_str()), y + 3, keys.c_str());
+      if (!showValues) continue;
+      gfx.setTextColor(COLOR_DRUM);
+      if (control.hasOptions()) {
+        gfx.drawText(bounds.x + 115, y + 3, control.optionLabel());
+      } else {
+        char value[24];
+        std::snprintf(value, sizeof(value), descriptor.engine < 5 ? "%.3f" : "%.0f", control.value());
+        gfx.drawText(bounds.x + 115, y + 3, value);
+      }
+    }
+  }
+
   MiniAcid& engine_;
   AudioGuard& guard_;
-  int handle_;
-  const std::string title_ = "6W6 · Kick";
+  int first_, last_;
+  std::string title_, id_;
 };
 
 DrumSequencerPage::DrumSequencerPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard)
-    : engine_(mini_acid) {
-  (void)gfx;
-  addPage(std::make_shared<DrumSequencerMainPage>(mini_acid, audio_guard));
-  addPage(std::make_shared<DrumSettingsPage>(mini_acid, audio_guard));
-  addPage(std::make_shared<KitControlPage>(mini_acid, audio_guard, 0));
-  addPage(std::make_shared<DrumPatternAutomationPage>(gfx, mini_acid, audio_guard));
+    : engine_(mini_acid), guard_(audio_guard) {
+  fixed_ = {std::make_shared<DrumPatternAutomationPage>(gfx, mini_acid, audio_guard),
+            std::make_shared<DrumSequencerMainPage>(mini_acid, audio_guard),
+            std::make_shared<DrumSettingsPage>(mini_acid, audio_guard)};
+  syncCards();
+  setEntryIndex(1);
+}
+
+void DrumSequencerPage::syncCards() {
+  const int kit = engine_.drumKitIndex();
+  if (kit == kit_) return;
+  kit_ = kit;
+  auto pages = fixed_;
+  const auto range = kitParameterRange(kit);
+  constexpr int rows = std::size(zero_keys::drumSettingsPairs);
+  const auto& catalog = kitParameters();
+  for (int start = range.first; start < range.last;) {
+    int end = start + 1;
+    while (end < range.last && std::string_view(catalog[end].group) == catalog[start].group) ++end;
+    const int parts = (end - start + rows - 1) / rows;
+    for (int part = 0; part < parts; ++part) {
+      const int first = start + part * rows;
+      pages.push_back(std::make_shared<KitControlPage>(engine_, guard_, first,
+          std::min(end, first + rows), part + 1, parts));
+    }
+    start = end;
+  }
+  replacePages(std::move(pages), 2);
+}
+
+bool DrumSequencerPage::handleEvent(UIEvent& event) {
+  syncCards();
+  return MultiPage::handleEvent(event);
+}
+
+void DrumSequencerPage::draw(IGfx& gfx) {
+  syncCards();
+  MultiPage::draw(gfx);
 }
 
 const std::string & DrumSequencerPage::getTitle() const {
@@ -1204,7 +1264,7 @@ std::unique_ptr<MultiPageHelpDialog> DrumSequencerPage::getHelpDialog() {
 }
 
 int DrumSequencerPage::getHelpFrameCount() const {
-  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : (engine_.is6W6() ? 2 : (engine_.is8W8() || engine_.is9W9() ? 1 : 0)));
+  return (activePageIndex() == 1 ? 2 : 1) + (engine_.isCR78() ? 1 : (engine_.is6W6() ? 2 : (engine_.is8W8() || engine_.is9W9() ? 1 : 0)));
 }
 
 void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) const {
@@ -1258,7 +1318,9 @@ void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) co
     case 0:
       if (inputContext() && std::string(inputContext()) == "automation") {
         drawHelpPageAutomation(gfx, bounds.x, bounds.y, bounds.w, bounds.h);
-      } else if (inputContext()) {
+      } else if (auto* kit = dynamic_cast<KitControlPage*>(activePage())) {
+        kit->drawHelpFrame(gfx, 0, bounds);
+      } else if (activePageIndex() == 2) {
         drawHelpPageDrumSettings(gfx, bounds.x, bounds.y, bounds.w, bounds.h);
       } else {
         drawHelpPageDrumPatternEdit(gfx, bounds.x, bounds.y, bounds.w, bounds.h);

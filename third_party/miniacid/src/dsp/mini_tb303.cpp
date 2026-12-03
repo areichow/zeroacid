@@ -289,6 +289,7 @@ int TB303Voice::oscillatorIndex() const {
 }
 
 void TB303Voice::initParameters() {
+  static const char* const offOn[] = {"Off", "On"};
   params[static_cast<int>(TB303ParamId::Cutoff)] = Parameter("cut", "Hz", 60.0f, 2500.0f, 800.0f, (2500.f - 60.0f) / 128);
   params[static_cast<int>(TB303ParamId::Resonance)] = Parameter("res", "", 0.05f, 0.85f, 0.6f, (0.85f - 0.05f) / 128);
   params[static_cast<int>(TB303ParamId::EnvAmount)] = Parameter("env", "Hz", 0.0f, 2000.0f, 400.0f, (2000.0f - 0.0f) / 128);
@@ -296,6 +297,8 @@ void TB303Voice::initParameters() {
   params[static_cast<int>(TB303ParamId::Oscillator)] = Parameter("osc", "", kOscillatorOptions, sizeof(kOscillatorOptions) / sizeof(*kOscillatorOptions), 0);
   params[static_cast<int>(TB303ParamId::FilterType)] = Parameter("flt", "", kFilterTypeOptions, sizeof(kFilterTypeOptions) / sizeof(*kFilterTypeOptions), 0);
   params[static_cast<int>(TB303ParamId::MainVolume)] = Parameter("vol", "", 0.0f, 1.0f, 0.8f, 1.0f / 128);
+  params[static_cast<int>(TB303ParamId::Delay)] = Parameter("delay", "", offOn, 2);
+  params[static_cast<int>(TB303ParamId::Distortion)] = Parameter("drive", "", offOn, 2);
 }
 
 void TB303Voice::createFilter(int filterTypeIndex) {

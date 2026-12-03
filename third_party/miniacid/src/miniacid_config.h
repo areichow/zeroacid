@@ -7,7 +7,7 @@
 #ifndef MINIACID_AUTOMATION_POOL_NODES
 // Total automation nodes available across all lanes.
 // This is a shared pool to avoid storing large arrays in every pattern.
-#define MINIACID_AUTOMATION_POOL_NODES 256
+#define MINIACID_AUTOMATION_POOL_NODES 4096
 #endif
 
 #ifndef MINIACID_DISABLE_AUTOMATION_APPLY

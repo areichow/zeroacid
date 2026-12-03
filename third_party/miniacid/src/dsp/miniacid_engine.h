@@ -168,6 +168,9 @@ public:
   void setKitParameter(int handle, float value);
   const AutomationLane* kitAutomationLane(int handle) const;
   AutomationLane* editKitAutomationLane(int handle);
+  float synthParameterBase(TB303ParamId id, int voice) const {
+    return synthBase_[clamp303Voice(voice)][static_cast<int>(id)];
+  }
   void setSynthControl(const EngineParameter& descriptor, float value, int voice);
 
   std::string currentDrumEngineName() const;
@@ -265,11 +268,19 @@ private:
   void upgradeAutomationOptionLanes();
   void applyDrumAutomation(float t);
   void applyKitAutomation(float t);
-  void applyKitValue(int handle, float value);
+  void applyKitValue(int handle, float value, bool factory = false);
   void restoreKitBase();
+  void apply303Parameter(TB303ParamId id, float value, int voice);
+  void applyParameter(MiniAcidParamId id, float value);
+  std::array<std::array<float, static_cast<int>(TB303ParamId::Count)>, 2> synthBase_{};
+  std::array<float, static_cast<int>(MiniAcidParamId::Count)> globalBase_{};
   std::vector<float> kitBase_, kitLive_;
-  std::vector<bool> kitAutomated_;
+  std::vector<bool> kitAtFactory_;
+  std::vector<bool> kitBaseAuthored_;
+  std::vector<unsigned> kitAutomationTick_;
+  unsigned kitTick_ = 0;
   int baseKitIndex_ = 0;
+  float nativeKitGain_ = 1.f;
 
   void updateDrumDistortion(float value);
   void updateDrumCompression(float value);

@@ -8,7 +8,7 @@ ZeroAcid runs miniacid's instrument editor on CardputerZero and in the template'
 | --- | --- |
 | Space | Play or stop |
 | Fn+L / Fn+M | Previous / next main page |
-| Alt+L / Alt+M | Previous / next subpage, including automation |
+| Alt+L / Alt+M | Previous / next card, including automation |
 | Fn+F / Z / X / C | Move up / left / down / right |
 | Tab / Shift+Tab | Move focus forward / backward |
 | Esc or Fn+H | Contextual help |
@@ -27,7 +27,7 @@ Bass step      Note      Octave
                Z          X          C          V
 ```
 
-Desktop aliases include arrow keys, Page Up/Down, brackets and Ctrl+Left/Right for main pages, Ctrl+Up/Down for subpages, F1 for help, and Print Screen for screenshots. Sym+U/I gives brackets on the Zero. A/S remain aliases for D/F on the 303 knobs and bass steps. Use T / Shift+T to advance or go back through oscillator choices.
+Desktop aliases include arrow keys, Page Up/Down, brackets and Ctrl+Left/Right for main pages, Ctrl+Up/Down for cards, F1 for help, and Print Screen for screenshots. Sym+U/I gives brackets on the Zero. A/S remain aliases for D/F on the 303 knobs and bass steps. Use T / Shift+T to advance or go back through oscillator choices.
 
 - On a bass step, Q toggles slide and W toggles accent. On the pattern row, Q/W select pattern slots.
 - On a drum step, Enter toggles a hit. W toggles accent. Backspace clears a bass note or song cell.
@@ -46,7 +46,7 @@ These commands work on either main 303 pattern grid or the main drum grid. They 
 
 Repeat copies rests, hits, accents and slides as applicable, overwrites the destination, and leaves the clipboard intact. On the Zero, **Sym+D** types apostrophe. Hold Alt+D/C or Alt+F/V to repeat a transform. The half-copy runs once per press. Bass transposition skips rests. B4 stays at the upper limit and transposing C1 down creates a rest.
 
-Open **Esc** or **Fn+H** for contextual Help. Use the arrows to see the page’s other commands, including the pattern transforms and shared shortcuts.
+Open **Esc** or **Fn+H** for contextual Help. Use the arrows to see the page’s other commands, including the pattern transforms and shared shortcuts. See the [engine parameter guide](docs/engine-parameters.md) for the card ring, kit controls, automation, and Zero keyboard sequence.
 
 ## Instrument display
 

@@ -84,21 +84,21 @@ inline void drawHelpPageAutomation(IGfx& gfx, int x, int y, int w, int h) {
   const int line = layout.line_h;
   drawHelpHeading(gfx, left, top, "Automation");
   drawHelpItem(gfx, left, top + line, "TAB", "move focus", COLOR_LABEL);
-  drawHelpItem(gfx, left, top + line * 2, "UP/DOWN", "choose lane", COLOR_LABEL);
-  drawHelpItem(gfx, left, top + line * 3, "ENTER", "toggle lane", COLOR_PLAY);
+  drawHelpItem(gfx, left, top + line * 2, "UP/DOWN", "group or target", COLOR_LABEL);
+  drawHelpItem(gfx, left, top + line * 3, zero_keys::label("automation.toggle_point", "Enter").c_str(), "toggle lane", COLOR_PLAY);
   drawHelpItem(gfx, left, top + line * 4, "Q-I", "pick pattern", COLOR_BASS_A);
   drawHelpItem(gfx, left, top + line * 5, "ENTER", "load slot/bank", COLOR_LABEL);
   drawHelpHeading(gfx, right, top, "Graph");
   drawHelpItem(gfx, right, top + line, "ARROWS", "move cursor", COLOR_LABEL);
-  drawHelpItem(gfx, right, top + line * 2, "ENTER", "toggle point", COLOR_PLAY);
-  drawHelpItem(gfx, right, top + line * 3, "BACK", "delete point", COLOR_RECORD);
-  drawHelpItem(gfx, right, top + line * 4, "ALT+LEFT/RIGHT", "jump", COLOR_DRUM);
+  drawHelpItem(gfx, right, top + line * 2, zero_keys::label("automation.toggle_point", "Enter").c_str(), "toggle point", COLOR_PLAY);
+  drawHelpItem(gfx, right, top + line * 3, zero_keys::label("automation.delete_point", "Backspace").c_str(), "delete point", COLOR_RECORD);
+  drawHelpItem(gfx, right, top + line * 4, zero_keys::pairLabel("automation.jump_left", "Alt+Left", "automation.jump_right", "Alt+Right").c_str(), "jump", COLOR_DRUM);
 }
 
 inline void drawHelpPageTransport(IGfx& gfx, int x, int y, int w, int) {
   drawHelpColumns(gfx, x, y, w,
       {"Transport", zero_keys::label("global.play", "Space") + "  Play / stop", "K/L  Tempo -/+", "-/=  Master -/+", "1/2  Bass mutes", "3-0  Drum mutes"},
-      {"Navigation", "Fn+L/M  Main page", zero_keys::pairLabel("global.previous_subpage", "Alt+L", "global.next_subpage", "M") + "  Subpage", "Fn+F/Z/X/C  Arrows", zero_keys::label("global.help", "Esc") + "  / Fn+H Help", "Tab / Shift+Tab", "Focus next / previous"});
+      {"Navigation", "Fn+L/M  Main page", zero_keys::pairLabel("global.previous_subpage", "Alt+L", "global.next_subpage", "Alt+M") + "  Cards", "Fn+F/Z/X/C  Arrows", zero_keys::label("global.help", "Esc") + "  / Fn+H Help", "Tab / Shift+Tab", "Focus next / previous"});
 }
 
 inline void drawHelpPage303(IGfx& gfx, int x, int y, int w, int) {
@@ -135,9 +135,9 @@ inline void drawHelpPageTransform(IGfx& gfx, int x, int y, int w, bool drums) {
   const std::string context = drums ? "drums." : "bass.";
   const std::string axis = drums ? "rows_" : "transpose_";
   drawHelpColumns(gfx, x, y, w,
-      {"Whole pattern", zero_keys::pairLabel(context + axis + "up", "Alt+D", context + axis + "down", "C")
+      {"Whole pattern", zero_keys::pairLabel(context + axis + "up", "Alt+D", context + axis + "down", "Alt+C")
            + (drums ? "  Rows up/down" : "  Pitch +/-1"),
-       zero_keys::pairLabel(context + "rotate_right", "Alt+F", context + "rotate_left", "V") + "  Right/left",
+       zero_keys::pairLabel(context + "rotate_right", "Alt+F", context + "rotate_left", "Alt+V") + "  Right/left",
        zero_keys::label(context + "repeat_half", "Alt+R") + " or '  Repeat", "Steps 1-8 to 9-16"},
       {drums ? "Drum content" : "Bass content",
        drums ? "Rows wrap at ends" : "Rests stay on transpose",
@@ -147,8 +147,9 @@ inline void drawHelpPageTransform(IGfx& gfx, int x, int y, int w, bool drums) {
 
 inline void drawHelpPageDrumSettings(IGfx& gfx, int x, int y, int w, int) {
   drawHelpColumns(gfx, x, y, w,
-      {"Drum effects", "A/Z  Drive +/-", "S/X  Compression +/-",
-       "D/C  Sustain +/-", "F/V  Reverb mix +/-", "G/B  Reverb tail +/-"},
+      {"ZeroAcid Drum Bus", zero_keys::drumSettingsPairLabel(0) + "  Drive",
+       zero_keys::drumSettingsPairLabel(1) + "  Compression", zero_keys::drumSettingsPairLabel(2) + "  Sustain",
+       zero_keys::drumSettingsPairLabel(3) + "  Reverb mix", zero_keys::drumSettingsPairLabel(4) + "  Reverb tail"},
       {"Navigation", "Left/Right  Focus", "Up/Down  Adjust", "KIT  Choose drum engine"});
 }
 
@@ -165,16 +166,21 @@ inline void drawHelpPageWaveform(IGfx& gfx, int x, int y, int w, int) {
       {"Transport", zero_keys::label("global.play", "Space") + "  Play / stop", zero_keys::label("global.record", "Ctrl+R") + "  Record master"});
 }
 
-inline void drawHelpPageCommonActions(IGfx& gfx, int x, int y, int w, int) {
+inline void drawHelpPageSetup(IGfx& gfx, int x, int y, int w, int) {
   drawHelpColumns(gfx, x, y, w,
-      {"Actions", zero_keys::label("global.save", "Ctrl+S") + "  Save scene", zero_keys::label("global.record", "Ctrl+R") + "  Record master",
-       zero_keys::label("global.song_mode", "Ctrl+P") + "  Song mode", zero_keys::label("global.quit", "Ctrl+Q") + "  Exit", "Fn+J  Screenshot"},
-      {"Setup / Randomize", zero_keys::label("global.setup", "Ctrl+U") + "  Setup", "Alt+I  Bass A", "Alt+O  Bass B", "Alt+P  Drums"});
+      {"Setup", zero_keys::label("global.setup", "Ctrl+U") + "  Open / close",
+       zero_keys::pairLabel("dialog.previous", "Up", "dialog.next", "Down") + "  Choose row",
+       "Left/Right  Adjust",
+       zero_keys::label("global.save", "Ctrl+S") + "  Apply"},
+      {"Text and dialogs", zero_keys::label("dialog.confirm", "Enter") + "  Edit / confirm",
+       "Backspace  Delete text", zero_keys::label("dialog.close", "Esc") + "  Cancel / close",
+       "Left/Right  Page help"});
 }
 
 inline void drawHelpPageDesktop(IGfx& gfx, int x, int y, int w, int) {
   drawHelpColumns(gfx, x, y, w,
-      {"Desktop aliases", "[ / ]  Main page", "Page Up/Dn  Main page", "Ctrl+Left/Right  Page",
-       "Ctrl+Up/Dn  Subpage", "F1  Help", "Print Screen  Capture"},
-      {"Zero aliases", "Sym+U/I  [ / ]", "Sym+D  Apostrophe"});
+      {"Desktop aliases", "Page Up/Dn  Main page", "Ctrl+Left/Right  Page",
+       "F1  Help", "Print Screen  Capture", "Tab / Shift+Tab  Focus"},
+      {"Zero aliases", "Fn+L/M  Main page", "Fn+F/Z/X/C  Arrows",
+       "Fn+H  Help", "Fn+J  Screenshot", "Sym+D  Repeat half"});
 }

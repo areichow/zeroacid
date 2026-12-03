@@ -354,6 +354,7 @@ class IPage : public Container {
 
   virtual bool hasModalInput() const { return false; }
 
+  virtual std::string cardId() const { return {}; }
   virtual const char* inputContext() const { return nullptr; }
   virtual class MultiPage* asMultiPage() { return nullptr; }
 
@@ -375,6 +376,7 @@ class MultiPage : public IPage {
     }
   }
 
+  void enter() { setActivePageIndex(entry_index_); }
   int pageCount() const { return static_cast<int>(pages_.size()); }
   int activePageIndex() const { return active_index_; }
   MultiPage* asMultiPage() override { return this; }
@@ -407,6 +409,19 @@ class MultiPage : public IPage {
   }
 
  protected:
+  void setEntryIndex(int index) { entry_index_ = index; enter(); }
+  void replacePages(std::vector<std::shared_ptr<IPage>> pages, int fallback) {
+    const auto id = activePage() ? activePage()->cardId() : std::string{};
+    pages_ = std::move(pages);
+    for (size_t index = 0; !id.empty() && index < pages_.size(); ++index) {
+      if (pages_[index]->cardId() == id) {
+        setActivePageIndex(static_cast<int>(index));
+        return;
+      }
+    }
+    setActivePageIndex(fallback);
+  }
+
   bool setActivePageIndex(int index) {
     int count = static_cast<int>(pages_.size());
     if (count <= 0) return false;
@@ -440,6 +455,7 @@ class MultiPage : public IPage {
  private:
   std::vector<std::shared_ptr<IPage>> pages_;
   int active_index_ = -1;
+  int entry_index_ = 0;
 };
 
 using AudioGuard = std::function<void(const std::function<void()>&)>;

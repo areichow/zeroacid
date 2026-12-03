@@ -66,23 +66,13 @@ DrumPatternAutomationPage::DrumPatternAutomationPage(IGfx &gfx,
     addChild(bank_bar_);
     pattern_bar_->setFocusable(true);
     addChild(pattern_bar_);
-    std::vector<std::shared_ptr<Component>> param_options;
-    auto addParamOption = [&](DrumAutomationParamId param_id, const char* label) {
-        param_ids_.push_back(static_cast<int>(param_id));
-        param_options.push_back(std::make_shared<DrumAutomationLaneLabel>(
-            mini_acid_, param_id, label));
-    };
-    addParamOption(DrumAutomationParamId::DrumEngine, "KIT");
-    addParamOption(DrumAutomationParamId::Distortion, "DIST");
-    addParamOption(DrumAutomationParamId::Compression, "COMP");
-    addParamOption(DrumAutomationParamId::TransientSustain, "SUS");
-    addParamOption(DrumAutomationParamId::ReverbMix, "RVB");
-    addParamOption(DrumAutomationParamId::ReverbDecay, "RDEC");
-    addParamOption(DrumAutomationParamId::DrumVolume, "VOL");
-    param_ids_.push_back(kKitHandleOffset);
-    param_options.push_back(std::make_shared<LabelComponent>("6W6 Kick Decay"));
-    combo_box_ = std::make_shared<ComboBoxComponent>(std::move(param_options));
+    group_box_ = std::make_shared<ComboBoxComponent>(std::vector<std::string>{});
+    combo_box_ = std::make_shared<ComboBoxComponent>(std::vector<std::string>{});
+    group_box_->setCompact(true);
+    combo_box_->setCompact(true);
+    group_box_->setFocusable(true);
     combo_box_->setFocusable(true);
+    addChild(group_box_);
     addChild(combo_box_);
     AutomationLaneAccess access;
     access.isDrumKit = [](int id) { return id == static_cast<int>(DrumAutomationParamId::DrumEngine); };
@@ -101,13 +91,8 @@ DrumPatternAutomationPage::DrumPatternAutomationPage(IGfx &gfx,
     access.currentStep = [this]() { return mini_acid_.currentStep(); };
     access.isPlaying = [this]() { return mini_acid_.isPlaying(); };
     access.currentStepProgress = [this]() { return mini_acid_.currentStepProgress(); };
-    int initial_param_id = static_cast<int>(DrumAutomationParamId::DrumEngine);
-    if (!param_ids_.empty()) {
-        initial_param_id = static_cast<int>(param_ids_[0]);
-    }
-    automation_editor_ = std::make_shared<AutomationLaneEditor>(audio_guard_,
-                                                               std::move(access),
-                                                               initial_param_id);
+    automation_editor_ = std::make_shared<AutomationLaneEditor>(
+        audio_guard_, std::move(access), static_cast<int>(DrumAutomationParamId::DrumEngine));
     automation_editor_->setFocusable(true);
     addChild(automation_editor_);
 }
@@ -174,16 +159,52 @@ int DrumPatternAutomationPage::bankIndexFromKey(char key) const
     }
 }
 
-int DrumPatternAutomationPage::selectedParamId() const
-{
-    if (!combo_box_ || param_ids_.empty())
-        return static_cast<int>(DrumAutomationParamId::DrumEngine);
-    int index = combo_box_->selectedIndex();
-    if (index < 0)
-        index = 0;
-    if (index >= static_cast<int>(param_ids_.size()))
-        index = static_cast<int>(param_ids_.size()) - 1;
-    return param_ids_[index];
+int DrumPatternAutomationPage::selectedParamId() const {
+    return groups_[group_].handles[combo_box_->selectedIndex()];
+}
+
+void DrumPatternAutomationPage::syncTargets() {
+    const int kit = mini_acid_.drumKitIndex();
+    if (kit == kit_) return;
+    kit_ = kit;
+    title_ = mini_acid_.currentDrumEngineName() + " DRUM AUTOMATION";
+    std::string selectedGroup = group_ >= 0 ? groups_[group_].label : "";
+    const int previous = group_ >= 0 ? combo_box_->selectedIndex() : 0;
+    groups_.clear();
+    groups_.push_back({"ZeroAcid Drum Bus", {}});
+    for (int id = 0; id < kKitHandleOffset; ++id) groups_.back().handles.push_back(id);
+    const auto range = kitParameterRange(kit);
+    const auto& catalog = kitParameters();
+    for (int handle = range.first; handle < range.last; ++handle) {
+        if (!catalog[handle].automatable) continue;
+        if (groups_.back().label != catalog[handle].group)
+            groups_.push_back({catalog[handle].group, {}});
+        groups_.back().handles.push_back(kKitHandleOffset + handle);
+    }
+    std::vector<std::string> names;
+    int selected = 0;
+    for (const auto& group : groups_) {
+        if (group.label == selectedGroup) selected = static_cast<int>(names.size());
+        names.push_back(group.label);
+    }
+    group_box_->setOptions(std::move(names));
+    group_box_->setSelectedIndex(selected);
+    selectGroup();
+    if (groups_[selected].label == selectedGroup) combo_box_->setSelectedIndex(previous);
+    automation_editor_->setParamId(selectedParamId());
+}
+
+void DrumPatternAutomationPage::selectGroup() {
+    static constexpr const char* busLabels[] = {"Kit", "Drive", "Compression", "Attack",
+                                                "Sustain", "Reverb mix", "Reverb decay", "Volume"};
+    group_ = group_box_->selectedIndex();
+    std::vector<std::string> names;
+    for (int handle : groups_[group_].handles) {
+        if (handle < kKitHandleOffset) names.emplace_back(busLabels[handle]);
+        else names.emplace_back(kitParameters()[handle - kKitHandleOffset].control.label());
+    }
+    combo_box_->setOptions(std::move(names));
+    combo_box_->setSelectedIndex(0);
 }
 
 void DrumPatternAutomationPage::setBankIndex(int bankIndex)
@@ -221,6 +242,7 @@ int DrumPatternAutomationPage::activePatternCursor() const
 
 bool DrumPatternAutomationPage::handleEvent(UIEvent &ui_event)
 {
+    syncTargets();
     // Handle keyboard shortcuts for pattern selection
     if (ui_event.event_type == MINIACID_KEY_DOWN)
     {
@@ -247,6 +269,18 @@ bool DrumPatternAutomationPage::handleEvent(UIEvent &ui_event)
 
             if (key == '\n' || key == '\r')
             {
+                if (focusedChild() == combo_box_.get()) {
+                    const int target = selectedParamId();
+                    withAudioGuard([&] {
+                        if (target < kKitHandleOffset) {
+                            mini_acid_.toggleAutomationLaneEnabledDrum(static_cast<DrumAutomationParamId>(target));
+                        } else if (const auto* lane = mini_acid_.kitAutomationLane(target - kKitHandleOffset);
+                                   lane && lane->hasNodes()) {
+                            mini_acid_.editKitAutomationLane(target - kKitHandleOffset)->enabled = !lane->enabled;
+                        }
+                    });
+                    return true;
+                }
                 if (focusedChild() == bank_bar_.get())
                 {
                     if (!mini_acid_.songModeEnabled())
@@ -289,11 +323,15 @@ bool DrumPatternAutomationPage::handleEvent(UIEvent &ui_event)
     }
 
     // Let Container handle the rest (including mouse clicks and focus navigation)
-    return Container::handleEvent(ui_event);
+    const bool handled = Container::handleEvent(ui_event);
+    if (group_ != group_box_->selectedIndex()) selectGroup();
+    automation_editor_->setParamId(selectedParamId());
+    return handled;
 }
 
 void DrumPatternAutomationPage::draw(IGfx &gfx)
 {
+    syncTargets();
     bank_index_ = mini_acid_.currentDrumBankIndex();
     const Rect &bounds = getBoundaries();
     int x = bounds.x;
@@ -348,35 +386,25 @@ void DrumPatternAutomationPage::draw(IGfx &gfx)
     pattern_bar_->draw(gfx);
     bank_bar_->draw(gfx);
 
-    if (combo_box_)
-    {
-        int combo_w = (w * 3) / 10;
-        if (combo_w < 1)
-            combo_w = 1;
-        int row_h = gfx.fontHeight() + 2;
-        int combo_h = row_h * combo_box_->optionCount();
-        int combo_y = pattern_bar_y + pattern_bar_h + 6;
-        combo_box_->setBoundaries(Rect{x, combo_y, combo_w, combo_h});
+    const int pickerY = pattern_bar_y + pattern_bar_h + 3;
+    const int pickerHeight = gfx.fontHeight() + 2;
+    const int half = w / 2;
+    group_box_->setBoundaries(Rect{x, pickerY, half - 3, pickerHeight});
+    combo_box_->setBoundaries(Rect{x + half, pickerY, w - half, pickerHeight});
+    group_box_->draw(gfx);
+    combo_box_->draw(gfx);
+    const int target = selectedParamId();
+    const auto* lane = target < kKitHandleOffset
+        ? mini_acid_.automationLaneDrum(static_cast<DrumAutomationParamId>(target))
+        : mini_acid_.kitAutomationLane(target - kKitHandleOffset);
+    if (lane && lane->hasNodes()) {
+        const auto state = Rect{x + w - 9, pickerY + 3, 5, 5};
+        if (lane->enabled) gfx.fillRect(state.x, state.y, state.w, state.h, COLOR_DRUM);
+        else gfx.drawRect(state.x, state.y, state.w, state.h, COLOR_DRUM);
     }
-    if (automation_editor_)
-    {
-        int combo_w = combo_box_ ? combo_box_->getBoundaries().w : 0;
-        int gap = 6;
-        int editor_x = x + combo_w + gap;
-        int editor_y = pattern_bar_y + pattern_bar_h + 6;
-        int editor_w = w - combo_w - gap;
-        int editor_h = body_h - (editor_y - body_y);
-        if (editor_w < 0)
-            editor_w = 0;
-        if (editor_h < 0)
-            editor_h = 0;
-        automation_editor_->setBoundaries(Rect{editor_x, editor_y, editor_w, editor_h});
-        automation_editor_->setParamId(static_cast<int>(selectedParamId()));
-    }
-    if (combo_box_) {
-        combo_box_->draw(gfx);
-    }
-    if (automation_editor_) {
-        automation_editor_->draw(gfx);
-    }
+
+    const int editorY = pickerY + pickerHeight + 2;
+    automation_editor_->setBoundaries(Rect{x, editorY, w, y + h - editorY});
+    automation_editor_->setParamId(selectedParamId());
+    automation_editor_->draw(gfx);
 }

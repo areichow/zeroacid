@@ -10,6 +10,7 @@ class KnobComponent;
 class Synth303ParamsPage : public IPage, public IMultiHelpFramesProvider {
  public:
   Synth303ParamsPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard, int voice_index);
+  const char* inputContext() const override { return "params"; }
   void draw(IGfx& gfx) override;
   bool handleEvent(UIEvent& ui_event) override;
   const std::string& getTitle() const override;
@@ -40,4 +41,11 @@ class Synth303ParamsPage : public IPage, public IMultiHelpFramesProvider {
   std::shared_ptr<LabelValueComponent> delay_control_;
   std::shared_ptr<LabelValueComponent> distortion_control_;
   std::string title_;
+};
+
+class SynthControlsPage : public MultiPage {
+ public:
+  SynthControlsPage(IGfx& gfx, MiniAcid& engine, AudioGuard& guard, int voice);
+  const std::string& getTitle() const override { return activePage()->getTitle(); }
+  std::unique_ptr<MultiPageHelpDialog> getHelpDialog() override { return activePage()->getHelpDialog(); }
 };

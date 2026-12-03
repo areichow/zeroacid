@@ -15,6 +15,7 @@ class ComboBoxComponent : public FocusableComponent {
   void setOptionComponents(std::vector<std::shared_ptr<Component>> options);
   void setSelectedIndex(int index);
   int selectedIndex() const { return selected_index_; }
+  void setCompact(bool compact) { compact_ = compact; }
   int optionCount() const { return static_cast<int>(options_.size()); }
 
   bool handleEvent(UIEvent& ui_event) override;
@@ -25,4 +26,5 @@ class ComboBoxComponent : public FocusableComponent {
 
   std::vector<std::shared_ptr<Component>> options_;
   int selected_index_ = 0;
+  bool compact_ = false;
 };

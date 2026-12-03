@@ -1,6 +1,7 @@
 // ZeroAcid port of 8W8 by A Thousand Details - https://github.com/athousanddetails/schwung-8W8
 // Modified port; not endorsed by A Thousand Details. See third_party/schwung-8w8/NOTICE.
 #pragma once
+#include <cstdio>
 #include "mini_drumvoices.h"
 #include "w8_engine.h"
 
@@ -43,6 +44,14 @@ public:
   }
   const Parameter& parameter(DrumParamId) const override { return volume_; }
   void setParameter(DrumParamId, float value) override { volume_.setValue(value); }
+  void setBpm(float bpm) {
+    char value[24];
+    std::snprintf(value, sizeof(value), "%.6g", bpm);
+    if (engine_) w8_set_param(engine_, "dly_bpm", value);
+  }
+  bool setKitParameter(int handle, int value) {
+    return engine_ && w8_set_control(engine_, handle, value);
+  }
 private:
   w8_engine_t* engine_;
   unsigned mask_ = 0;

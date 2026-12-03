@@ -183,6 +183,8 @@ int w9_engine_get_raw(const w9_engine_t *e, const char *key, float *out);
  * Enum-style keys (dist_type, master_dist) pass through as
  * their own small integer values rather than being scaled. */
 void w9_engine_seed_pots(w9_engine_t *e);
+int w9_engine_control_handle(const char *key);
+int w9_engine_set_control(w9_engine_t *e, int handle, float value, int raw);
 int w9_engine_set_param(w9_engine_t *e, const char *key, float pot);
 int w9_engine_get_param(const w9_engine_t *e, const char *key, float *pot);
 

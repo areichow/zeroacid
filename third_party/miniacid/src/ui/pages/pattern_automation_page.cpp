@@ -68,19 +68,16 @@ PatternAutomationPage::PatternAutomationPage(IGfx &gfx,
     pattern_bar_->setFocusable(true);
     addChild(pattern_bar_);
     std::vector<std::shared_ptr<Component>> param_options;
-    auto addParamOption = [&](TB303ParamId param_id, const char* label) {
-        param_ids_.push_back(param_id);
+    for (int i = 0; i < static_cast<int>(TB303ParamId::Count); ++i) {
+        const auto id = static_cast<TB303ParamId>(i);
+        const auto& descriptor = synthParameterDescriptor(id);
+        if (!descriptor.automatable) continue;
+        param_ids_.push_back(id);
         param_options.push_back(std::make_shared<AutomationLaneLabel>(
-            mini_acid_, param_id, voice_index_, label));
-    };
-    addParamOption(TB303ParamId::Cutoff, "CUT");
-    addParamOption(TB303ParamId::Resonance, "RES");
-    addParamOption(TB303ParamId::EnvAmount, "ENV");
-    addParamOption(TB303ParamId::EnvDecay, "DEC");
-    addParamOption(TB303ParamId::Oscillator, "OSC");
-    addParamOption(TB303ParamId::FilterType, "FLT");
-    addParamOption(TB303ParamId::MainVolume, "VOL");
+            mini_acid_, id, voice_index_, descriptor.control.label()));
+    }
     combo_box_ = std::make_shared<ComboBoxComponent>(std::move(param_options));
+    combo_box_->setCompact(true);
     combo_box_->setFocusable(true);
     addChild(combo_box_);
     AutomationLaneAccess access;
@@ -371,7 +368,7 @@ void PatternAutomationPage::draw(IGfx &gfx)
         if (combo_w < 1)
             combo_w = 1;
         int row_h = gfx.fontHeight() + 2;
-        int combo_h = row_h * combo_box_->optionCount();
+        int combo_h = row_h;
         int combo_y = pattern_bar_y + pattern_bar_h + 6;
         combo_box_->setBoundaries(Rect{x, combo_y, combo_w, combo_h});
     }

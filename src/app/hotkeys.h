@@ -2,6 +2,7 @@
 #pragma once
 
 #include "linux_input.h"
+#include "zero_keys.h"
 #include <algorithm>
 #include <cctype>
 #include <map>
@@ -45,6 +46,12 @@ class Hotkeys {
         {"drums", "rows_up", "Alt+D"}, {"drums", "rows_down", "Alt+C"},
         {"drums", "rotate_right", "Alt+F"}, {"drums", "rotate_left", "Alt+V"},
         {"drums", "repeat_half", "Alt+R"},
+        {"synth_output", "volume_up", "A"}, {"synth_output", "volume_down", "Z"},
+        {"drum_settings", "drive_up", "A"}, {"drum_settings", "drive_down", "Z"},
+        {"drum_settings", "compression_up", "S"}, {"drum_settings", "compression_down", "X"},
+        {"drum_settings", "sustain_up", "D"}, {"drum_settings", "sustain_down", "C"},
+        {"drum_settings", "reverb_up", "F"}, {"drum_settings", "reverb_down", "V"},
+        {"drum_settings", "tail_up", "G"}, {"drum_settings", "tail_down", "B"},
         {"bass", "semitone_up", "D"}, {"bass", "semitone_down", "Z"},
         {"bass", "octave_up", "F"}, {"bass", "octave_down", "X"},
         {"params", "cutoff_up", "D"}, {"params", "cutoff_down", "Z"},
@@ -98,6 +105,14 @@ public:
             const auto new_key = parse(value);
             bool conflict = false;
             if (match != std::end(bindings_) && new_key) {
+                const std::string action = match->action;
+                if (new_key->ctrl && !new_key->alt && !new_key->meta && !new_key->shift) {
+                    const auto key = new_key->key;
+                    if (key == LV_KEY_UP) conflict = action != "previous_subpage";
+                    if (key == LV_KEY_DOWN) conflict = action != "next_subpage";
+                    if (key == LV_KEY_LEFT) conflict = action != "previous_page";
+                    if (key == LV_KEY_RIGHT) conflict = action != "next_page";
+                }
                 for (const auto& item : bindings_) {
                     const bool modal_pair = (std::string(item.context) == "dialog") !=
                                             (std::string(match->context) == "dialog");
@@ -125,9 +140,10 @@ public:
         bool original = false;
         for (const auto& item : bindings_) {
             const std::string scope = item.context;
-            if (scope != context && scope != "global") continue;
-            // Keep modal typing, Escape and existing dialog controls intact.
-            if (context == "dialog" && scope != "dialog" && std::string(item.action) != "quit") continue;
+            const bool setup = context == "setup";
+            if (scope != (setup ? "dialog" : context) && scope != "global") continue;
+            if ((context == "dialog" || setup) && scope == "global" && std::string(item.action) != "quit" &&
+                !(setup && (std::string(item.action) == "save" || std::string(item.action) == "setup"))) continue;
             const auto found = labels_.find(scope + "." + item.action);
             if (found == labels_.end()) continue;
             auto canonical = *parse(item.factory);
@@ -146,8 +162,48 @@ public:
         return found == labels_.end() ? factory : found->second;
     }
 
+    std::vector<zero_keys::HelpBinding> help(const std::string& context) const {
+        std::vector<zero_keys::HelpBinding> result;
+        for (const auto& item : bindings_) {
+            const std::string scope = item.context;
+            if (scope != "global" && scope != "dialog" && scope != context) continue;
+            // The individual parameter cards supply the meanings of these pairs.
+            if (scope == "drum_settings" || scope == "synth_output") continue;
+            const auto action = scope + "." + item.action;
+            auto description = descriptionFor(item);
+            auto binding = label(action, item.factory);
+            if (action == "global.previous_subpage") binding = "Ctrl+Up / " + binding;
+            if (action == "global.next_subpage") binding = "Ctrl+Down / " + binding;
+            result.push_back({action, std::move(description), std::move(binding)});
+        }
+        return result;
+    }
+
     std::string errors;
 private:
+    static std::string descriptionFor(const Binding& binding) {
+        const std::string action = binding.action;
+        if (action == "previous_subpage") return "Previous card";
+        if (action == "next_subpage") return "Next card";
+        if (action == "save") return "Save scene";
+        if (action == "record") return "Toggle recording";
+        if (action == "play") return "Play / stop";
+        if (action == "quit") return "Quit";
+        if (action == "previous") return "Dialog previous";
+        if (action == "next") return "Dialog next";
+        if (action == "close") return "Close dialog";
+        if (action == "confirm") return "Confirm dialog";
+        if (action == "toggle_point") return "Toggle point / lane";
+        if (action == "mute_303a") return "Mute 303 A";
+        if (action == "mute_303b") return "Mute 303 B";
+        if (action == "randomize_303a") return "Randomize 303 A";
+        if (action == "randomize_303b") return "Randomize 303 B";
+        auto description = action;
+        std::replace(description.begin(), description.end(), '_', ' ');
+        description.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(description.front())));
+        return description;
+    }
+
     std::map<std::string,std::string> labels_;
 };
 }

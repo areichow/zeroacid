@@ -48,6 +48,7 @@ void  sd606_trigger(sd606_engine_t *e, int voice, int velocity);
 void  sd606_render(sd606_engine_t *e, float *out, int frames);
 
 /* Both return 1 on a recognised key, 0 otherwise. */
+int   sd606_set_control(sd606_engine_t *e, int handle, int value);
 int   sd606_set_param(sd606_engine_t *e, const char *key, const char *val);
 int   sd606_get_param(sd606_engine_t *e, const char *key, char *buf, int len);
 

@@ -132,7 +132,10 @@ void Synth303ParamsPage::initComponents() {
       [this](int direction) {
         int steps = 5;
         withAudioGuard([&]() {
-          mini_acid_.adjust303Parameter(TB303ParamId::Cutoff, steps * direction, voice_index_);
+          const auto& descriptor = synthParameterDescriptor(TB303ParamId::Cutoff);
+          const auto base = mini_acid_.synthParameterBase(TB303ParamId::Cutoff, voice_index_);
+          mini_acid_.setSynthControl(descriptor, base + descriptor.control.step() * steps * direction,
+                                     voice_index_);
         });
       },
       automation_access, static_cast<int>(TB303ParamId::Cutoff));
@@ -174,6 +177,8 @@ void Synth303ParamsPage::initComponents() {
 
   osc_control_->setAutomationLane(mini_acid_, TB303ParamId::Oscillator, voice_index_);
   filter_control_->setAutomationLane(mini_acid_, TB303ParamId::FilterType, voice_index_);
+  delay_control_->setAutomationLane(mini_acid_, TB303ParamId::Delay, voice_index_);
+  distortion_control_->setAutomationLane(mini_acid_, TB303ParamId::Distortion, voice_index_);
 
   cutoff_knob_->setCaption("Cutoff");
   resonance_knob_->setCaption("Resonance");
@@ -522,4 +527,58 @@ void Synth303ParamsPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) c
     default:
       break;
   }
+}
+
+namespace {
+class SynthOutputPage final : public IPage, public IMultiHelpFramesProvider {
+ public:
+  SynthOutputPage(MiniAcid& engine, AudioGuard& guard, int voice)
+      : engine_(engine), guard_(guard), voice_(voice),
+        title_(voice == 0 ? "303 A / Output" : "303 B / Output") {}
+
+  const std::string& getTitle() const override { return title_; }
+  const char* inputContext() const override { return "synth_output"; }
+  bool handleEvent(UIEvent& event) override {
+    if (event.event_type != MINIACID_KEY_DOWN || event.alt || event.ctrl || event.meta) return false;
+    const int delta = zero_keys::drumSettingsPairs[0].direction(event.key);
+    if (!delta) return false;
+    const auto change = [&] {
+      constexpr auto id = TB303ParamId::MainVolume;
+      const auto& descriptor = synthParameterDescriptor(id);
+      engine_.setSynthControl(descriptor, engine_.synthParameterBase(id, voice_) +
+                              delta * descriptor.control.step(), voice_);
+    };
+    if (guard_) guard_(change);
+    else change();
+    return true;
+  }
+
+  int getHelpFrameCount() const override { return 1; }
+  std::unique_ptr<MultiPageHelpDialog> getHelpDialog() override {
+    return std::make_unique<MultiPageHelpDialog>(*this);
+  }
+  void drawHelpFrame(IGfx& gfx, int, Rect bounds) const override {
+    const auto keys = zero_keys::pairLabel("synth_output.volume_up", "A", "synth_output.volume_down", "Z");
+    drawHelpItem(gfx, bounds.x + 5, bounds.y + 8, keys.c_str(), "Volume", COLOR_LABEL);
+  }
+  void draw(IGfx& gfx) override {
+    const Rect bounds = getBoundaries();
+    drawHelpFrame(gfx, 0, bounds);
+    char value[24];
+    std::snprintf(value, sizeof(value), "%.3f", engine_.synthParameterBase(TB303ParamId::MainVolume, voice_));
+    gfx.setTextColor(voice_ == 0 ? COLOR_BASS_A : COLOR_BASS_B);
+    gfx.drawText(bounds.x + 180, bounds.y + 8, value);
+  }
+
+ private:
+  MiniAcid& engine_;
+  AudioGuard& guard_;
+  int voice_;
+  std::string title_;
+};
+}
+
+SynthControlsPage::SynthControlsPage(IGfx& gfx, MiniAcid& engine, AudioGuard& guard, int voice) {
+  addPage(std::make_shared<Synth303ParamsPage>(gfx, engine, guard, voice));
+  addPage(std::make_shared<SynthOutputPage>(engine, guard, voice));
 }

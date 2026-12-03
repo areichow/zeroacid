@@ -63,18 +63,6 @@ std::string toLowerCopy(std::string value) {
   return value;
 }
 
-int findOptionIndexByLabel(const Parameter& param, const char* label) {
-  if (!label || !label[0]) return -1;
-  int count = param.optionCount();
-  for (int i = 0; i < count; ++i) {
-    const char* optionLabel = param.optionLabelAt(i);
-    if (optionLabel && std::strcmp(optionLabel, label) == 0) {
-      return i;
-    }
-  }
-  return -1;
-}
-
 // IDs 0–2 were the options in scenes written before the AJR port.
 constexpr int kLegacySoundOptionCount = 3;
 
@@ -113,7 +101,13 @@ void upgradeSoundLane(AutomationLane& lane, const Parameter& param, bool sampleL
 
 void upgradeSynthSoundLanes(MiniAcid& engine, SynthPattern& pattern, int voiceIndex) {
   for (TB303ParamId id : {TB303ParamId::Oscillator, TB303ParamId::FilterType}) {
-    upgradeSoundLane(pattern.automation[static_cast<int>(id)], engine.parameter303(id, voiceIndex), false);
+    auto& lane = pattern.automation[static_cast<int>(id)];
+    const auto& control = engine.parameter303(id, voiceIndex);
+    upgradeSoundLane(lane, control, false);
+    lane.resolveOptions(control);
+  }
+  for (TB303ParamId id : {TB303ParamId::Delay, TB303ParamId::Distortion}) {
+    pattern.automation[static_cast<int>(id)].resolveOptions(engine.parameter303(id, voiceIndex));
   }
 }
 
@@ -129,6 +123,7 @@ void copyAutomationLane(const AutomationLane* src, AutomationLane& dst) {
       labels[i] = src->optionLabelAt(i);
     }
     dst.setOptions(labels, limit);
+    std::copy_n(src->nativeOptions, limit, dst.nativeOptions);
   }
   if (src->nodeCount == 0) return;
   if (!dst.ensureCapacity(src->nodeCount)) return;
@@ -298,7 +293,10 @@ void MiniAcid::init() {
 
   kitBase_.resize(kitParameters().size());
   kitLive_.assign(kitParameters().size(), -1.f);
-  kitAutomated_.assign(kitParameters().size(), false);
+  kitAtFactory_.assign(kitParameters().size(), true);
+  kitBaseAuthored_.assign(kitParameters().size(), false);
+  kitAutomationTick_.assign(kitParameters().size(), 0);
+  for (int engine = 0; engine < kDrumEngineOptionCount; ++engine) kitParameterRange(engine);
   params[static_cast<int>(MiniAcidParamId::MainVolume)] = Parameter("vol", "", 0.0f, 1.0f, 0.8f, 1.0f / 128);
   params[static_cast<int>(MiniAcidParamId::DrumEngine)] =
     Parameter("eng", "", kDrumEngineOptions, kDrumEngineOptionCount, 0);
@@ -316,6 +314,7 @@ void MiniAcid::init() {
     Parameter("rvb", "", 0.0f, 1.0f, 0.0f, 1.0f / 128);
   params[static_cast<int>(MiniAcidParamId::DrumReverbDecay)] =
     Parameter("rdec", "", 0.0f, 1.0f, 0.3f, 1.0f / 128);
+  for (size_t index = 0; index < globalBase_.size(); ++index) globalBase_[index] = params[index].value();
   updateDrumDistortion(params[static_cast<int>(MiniAcidParamId::DrumDistortion)].value());
   updateDrumCompression(params[static_cast<int>(MiniAcidParamId::DrumCompression)].value());
   updateDrumTransientAttack(params[static_cast<int>(MiniAcidParamId::DrumTransientAttack)].value());
@@ -410,6 +409,14 @@ void MiniAcid::stop() {
   if (!externalHeld_[1]) voice3032.release();
   selectDrumEngine(baseKitIndex_);
   restoreKitBase();
+  for (int voice = 0; voice < 2; ++voice)
+    for (int param = 0; param < static_cast<int>(TB303ParamId::Count); ++param)
+      apply303Parameter(static_cast<TB303ParamId>(param), synthBase_[voice][param], voice);
+  for (int param = static_cast<int>(MiniAcidParamId::DrumVolume);
+       param < static_cast<int>(MiniAcidParamId::Count); ++param) {
+    if (params[param].value() != globalBase_[param])
+      applyParameter(static_cast<MiniAcidParamId>(param), globalBase_[param]);
+  }
   drums->reset();
   if (songMode_) {
     sceneManager_.setSongPosition(clampSongPosition(songPlayheadPosition_));
@@ -427,6 +434,9 @@ void MiniAcid::setBpm(float bpm) {
   updateSamplesPerStep();
   delay303.setBpm(bpmValue);
   delay3032.setBpm(bpmValue);
+  schwung606_.setBpm(bpmValue);
+  schwung808_.setBpm(bpmValue);
+  schwung909_.setBpm(bpmValue);
 }
 
 float MiniAcid::bpm() const { return bpmValue; }
@@ -761,34 +771,54 @@ void MiniAcid::selectDrumEngine(int index) {
   if (static_cast<int>(drum_engine_type_) != index) {
     createDrumEngine(static_cast<DrumEngineType>(index));
     drumEngineName_ = kDrumEngineOptions[index];
-    restoreKitBase();
   }
   params[static_cast<int>(MiniAcidParamId::DrumEngine)].setValue(static_cast<float>(index));
+}
+
+namespace {
+float kitControlValue(const EngineParameter& descriptor, float value) {
+  auto control = descriptor.control;
+  control.setValue(value);
+  return descriptor.engine >= 5 ? std::round(control.value()) : control.value();
+}
 }
 
 void MiniAcid::setKitParameter(int handle, float value) {
   if (handle < 0 || handle >= static_cast<int>(kitBase_.size()) || !std::isfinite(value)) return;
   const auto& descriptor = kitParameters()[handle];
-  Parameter control = descriptor.control;
-  control.setValue(value);
-  value = std::round(control.value());
+  value = kitControlValue(descriptor, value);
   sceneManager_.currentScene().kitBase[descriptor.key] = value;
   kitBase_[handle] = value;
+  kitBaseAuthored_[handle] = true;
   applyKitValue(handle, value);
 }
 
-void MiniAcid::applyKitValue(int handle, float value) {
+void MiniAcid::applyKitValue(int handle, float value, bool factory) {
   const auto& descriptor = kitParameters()[handle];
-  if (descriptor.engine != drumKitIndex() || kitLive_[handle] == value) return;
-  if (schwung606_.setKitParameter(descriptor.nativeKey, static_cast<int>(value))) {
+  const int engine = drumKitIndex();
+  if (descriptor.engine != engine ||
+      (kitLive_[handle] == value && kitAtFactory_[handle] == factory)) return;
+  bool applied = true;
+  if (engine == 5) {
+    applied = schwung606_.setKitParameter(descriptor.nativeHandle, static_cast<int>(value));
+  } else if (engine == 6) {
+    applied = schwung808_.setKitParameter(descriptor.nativeHandle, static_cast<int>(value));
+  } else if (engine == 7) {
+    applied = schwung909_.setKitParameter(descriptor.nativeHandle, factory ? descriptor.rawDefault : value, factory);
+  } else {
+    drums->setParameter(DrumParamId::MainVolume, value);
+    nativeKitGain_ = value / descriptor.control.value();
+  }
+  if (applied) {
     kitLive_[handle] = value;
+    kitAtFactory_[handle] = factory;
   }
 }
 
 void MiniAcid::restoreKitBase() {
-  for (size_t handle = 0; handle < kitBase_.size(); ++handle) {
-    applyKitValue(static_cast<int>(handle), kitBase_[handle]);
-    kitAutomated_[handle] = false;
+  const auto range = kitParameterRange(drumKitIndex());
+  for (int handle = range.first; handle < range.last && handle < static_cast<int>(kitBase_.size()); ++handle) {
+    applyKitValue(handle, kitBase_[handle], !kitBaseAuthored_[handle]);
   }
 }
 
@@ -810,23 +840,30 @@ AutomationLane* MiniAcid::editKitAutomationLane(int handle) {
 }
 
 void MiniAcid::applyKitAutomation(float t) {
-  if (drumKitIndex() != 5) return;
-  bool keepDecay = false;
-  for (const auto& entry : activeDrumPatternSet().kitAutomation) {
-    if (entry.handle < 0 || !entry.lane.enabled || !entry.lane.hasNodes()) continue;
-    const auto& control = kitParameters()[entry.handle].control;
-    const float value = control.min() + entry.lane.evaluate(t) * kAutomationValueScale
-                                          * (control.max() - control.min());
-    applyKitValue(entry.handle, std::round(value));
-    keepDecay = true;
+  const auto range = kitParameterRange(drumKitIndex());
+  if (++kitTick_ == 0) {
+    std::fill(kitAutomationTick_.begin(), kitAutomationTick_.end(), 0);
+    ++kitTick_;
   }
-  if (!keepDecay && kitAutomated_[0]) applyKitValue(0, kitBase_[0]);
-  kitAutomated_[0] = keepDecay;
+  for (const auto& entry : activeDrumPatternSet().kitAutomation) {
+    if (entry.handle < range.first || entry.handle >= range.last ||
+        !entry.lane.enabled || !entry.lane.hasNodes()) continue;
+    const auto& descriptor = kitParameters()[entry.handle];
+    const auto& control = descriptor.control;
+    const float y = entry.lane.evaluate(t);
+    const float value = control.hasOptions() ? entry.lane.nativeOption(static_cast<int>(y))
+        : control.min() + y * kAutomationValueScale * (control.max() - control.min());
+    applyKitValue(entry.handle, kitControlValue(descriptor, value));
+    kitAutomationTick_[entry.handle] = kitTick_;
+  }
+  for (int handle = range.first; handle < range.last; ++handle) {
+    if (kitAutomationTick_[handle] != kitTick_)
+      applyKitValue(handle, kitBase_[handle], !kitBaseAuthored_[handle]);
+  }
 }
 
 void MiniAcid::setSynthControl(const EngineParameter& descriptor, float value, int voice) {
-  if (&descriptor == &synthParameterDescriptor(TB303ParamId::Cutoff))
-    set303Parameter(TB303ParamId::Cutoff, value, voice);
+  set303Parameter(static_cast<TB303ParamId>(descriptor.nativeHandle), value, voice);
 }
 
 void MiniAcid::destroyDrumEngine() {
@@ -895,6 +932,15 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
       drums = new (&drum_storage_) OriginalTR606DrumSynthVoice(sampleRateValue);
       break;
   }
+  nativeKitGain_ = 1.f;
+  if (!kitBase_.empty()) {
+    if (drumKitIndex() < 5) {
+      const int volume = kitParameterRange(drumKitIndex()).first;
+      kitLive_[volume] = kitParameters()[volume].control.value();
+    }
+    restoreKitBase();
+  }
+
 }
 
 std::string MiniAcid::currentDrumEngineName() const {
@@ -925,24 +971,13 @@ void MiniAcid::toggleMuteHighTom() { muteHighTom = !muteHighTom; }
 void MiniAcid::toggleMuteRim() { muteRim = !muteRim; }
 void MiniAcid::toggleMuteClap() { muteClap = !muteClap; }
 void MiniAcid::toggleDelay303(int voiceIndex) {
-  int idx = clamp303Voice(voiceIndex);
-  if (idx == 0) {
-    delay303Enabled = !delay303Enabled;
-    delay303.setEnabled(delay303Enabled);
-  } else {
-    delay3032Enabled = !delay3032Enabled;
-    delay3032.setEnabled(delay3032Enabled);
-  }
+  setSynthControl(synthParameterDescriptor(TB303ParamId::Delay),
+                  1.f - synthParameterBase(TB303ParamId::Delay, voiceIndex), voiceIndex);
 }
+
 void MiniAcid::toggleDistortion303(int voiceIndex) {
-  int idx = clamp303Voice(voiceIndex);
-  if (idx == 0) {
-    distortion303Enabled = !distortion303Enabled;
-    distortion303.setEnabled(distortion303Enabled);
-  } else {
-    distortion3032Enabled = !distortion3032Enabled;
-    distortion3032.setEnabled(distortion3032Enabled);
-  }
+  setSynthControl(synthParameterDescriptor(TB303ParamId::Distortion),
+                  1.f - synthParameterBase(TB303ParamId::Distortion, voiceIndex), voiceIndex);
 }
 
 void MiniAcid::setDrumPatternIndex(int patternIndex) {
@@ -962,18 +997,32 @@ void MiniAcid::setDrumBankIndex(int bankIndex) {
 }
 
 void MiniAcid::adjust303Parameter(TB303ParamId id, int steps, int voiceIndex) {
-  int idx = clamp303Voice(voiceIndex);
-  if (idx == 0)
-    voice303.adjustParameter(id, steps);
-  else
-    voice3032.adjustParameter(id, steps);
+  auto control = parameter303(id, voiceIndex);
+  const float base = synthParameterBase(id, voiceIndex);
+  set303Parameter(id, base + control.step() * steps, voiceIndex);
 }
+
 void MiniAcid::set303Parameter(TB303ParamId id, float value, int voiceIndex) {
-  int idx = clamp303Voice(voiceIndex);
-  if (idx == 0)
-    voice303.setParameter(id, value);
-  else
-    voice3032.setParameter(id, value);
+  auto control = parameter303(id, voiceIndex);
+  if (!std::isfinite(value)) return;
+  control.setValue(value);
+  synthBase_[clamp303Voice(voiceIndex)][static_cast<int>(id)] = control.value();
+  apply303Parameter(id, control.value(), voiceIndex);
+}
+
+void MiniAcid::apply303Parameter(TB303ParamId id, float value, int voiceIndex) {
+  const bool first = clamp303Voice(voiceIndex) == 0;
+  auto& voice = first ? voice303 : voice3032;
+  if (voice.parameterValue(id) == value) return;
+  voice.setParameter(id, value);
+  const bool enabled = value >= .5f;
+  if (id == TB303ParamId::Delay) {
+    (first ? delay303Enabled : delay3032Enabled) = enabled;
+    (first ? delay303 : delay3032).setEnabled(enabled);
+  } else if (id == TB303ParamId::Distortion) {
+    (first ? distortion303Enabled : distortion3032Enabled) = enabled;
+    (first ? distortion303 : distortion3032).setEnabled(enabled);
+  }
 }
 void MiniAcid::set303PatternIndex(int voiceIndex, int patternIndex) {
   int idx = clamp303Voice(voiceIndex);
@@ -1300,9 +1349,12 @@ void MiniAcid::applySynthAutomation(int voiceIndex, float t) {
   const SynthPattern& pattern = activeSynthPattern(idx);
   for (int p = 0; p < static_cast<int>(TB303ParamId::Count); ++p) {
     const AutomationLane& lane = pattern.automation[p];
-    if (!lane.enabled || lane.nodeCount == 0) continue;
-    uint8_t value = lane.evaluate(t);
     TB303ParamId paramId = static_cast<TB303ParamId>(p);
+    if (!lane.enabled || lane.nodeCount == 0) {
+      apply303Parameter(paramId, synthBase_[idx][p], idx);
+      continue;
+    }
+    uint8_t value = lane.evaluate(t);
     const Parameter& param = parameter303(paramId, idx);
     float paramValue = 0.0f;
     if (param.hasOptions()) {
@@ -1310,14 +1362,7 @@ void MiniAcid::applySynthAutomation(int voiceIndex, float t) {
       if (options <= 1) {
         paramValue = 0.0f;
       } else if (lane.hasOptions()) {
-        int laneIndex = lane.clampOptionIndex(static_cast<int>(value));
-        const char* laneLabel = lane.optionLabelAt(laneIndex);
-        int mappedIndex = findOptionIndexByLabel(param, laneLabel);
-        if (mappedIndex < 0) {
-          if (laneIndex >= options) laneIndex = options - 1;
-          mappedIndex = laneIndex;
-        }
-        paramValue = static_cast<float>(mappedIndex);
+        paramValue = static_cast<float>(lane.nativeOption(value));
       } else {
         float norm = static_cast<float>(value) * kAutomationValueScale;
         paramValue = norm * static_cast<float>(options - 1);
@@ -1337,65 +1382,38 @@ void MiniAcid::applySynthAutomation(int voiceIndex, float t) {
         paramValue = minVal + norm * (maxVal - minVal);
       }
     }
-    set303Parameter(paramId, paramValue, voiceIndex);
+    apply303Parameter(paramId, paramValue, voiceIndex);
   }
+}
+
+namespace {
+constexpr MiniAcidParamId kDrumTargets[] = {
+    MiniAcidParamId::DrumEngine, MiniAcidParamId::DrumDistortion, MiniAcidParamId::DrumCompression,
+    MiniAcidParamId::DrumTransientAttack, MiniAcidParamId::DrumTransientSustain,
+    MiniAcidParamId::DrumReverbMix, MiniAcidParamId::DrumReverbDecay, MiniAcidParamId::DrumVolume
+};
+static_assert(std::size(kDrumTargets) == static_cast<int>(DrumAutomationParamId::Count));
 }
 
 void MiniAcid::applyDrumAutomation(float t) {
   const DrumPatternSet& patternSet = activeDrumPatternSet();
-  for (int p = 0; p < static_cast<int>(DrumAutomationParamId::Count); ++p) {
-    const AutomationLane& lane = patternSet.automation[p];
-    if (!lane.enabled || lane.nodeCount == 0) continue;
-    uint8_t value = lane.evaluate(t);
-    DrumAutomationParamId paramId = static_cast<DrumAutomationParamId>(p);
-    const Parameter& param = drumParameter(paramId);
-    float paramValue = 0.0f;
-    if (param.hasOptions()) {
-      int options = param.optionCount();
-      if (options <= 1) {
-        paramValue = 0.0f;
-      } else if (lane.hasOptions()) {
-        int laneIndex = lane.clampOptionIndex(static_cast<int>(value));
-        const char* laneLabel = lane.optionLabelAt(laneIndex);
-        int mappedIndex = findOptionIndexByLabel(param, laneLabel);
-        if (mappedIndex < 0) {
-          if (laneIndex >= options) laneIndex = options - 1;
-          mappedIndex = laneIndex;
-        }
-        paramValue = static_cast<float>(mappedIndex);
-      } else {
-        // Migration can be deferred when the automation pool is full.
-        paramValue = legacySoundOptionIndex(value);
-      }
-    } else {
-      float minVal = param.min();
-      float maxVal = param.max();
-      float norm = static_cast<float>(value) * kAutomationValueScale;
-      paramValue = minVal + norm * (maxVal - minVal);
-    }
-    int optionIndex = static_cast<int>(paramValue + 0.5f);
-#if MINIACID_PERF_TEST_DISABLE_DRUM_ENGINE_AUTOMATION
-    if (paramId == DrumAutomationParamId::DrumEngine) {
-      continue;
-    }
+  const auto& kitLane = patternSet.automation[0];
+#if !MINIACID_PERF_TEST_DISABLE_DRUM_ENGINE_AUTOMATION
+  int kit = baseKitIndex_;
+  if (kitLane.enabled && kitLane.hasNodes()) {
+    const auto value = kitLane.evaluate(t);
+    kit = kitLane.hasOptions() ? kitLane.nativeOption(value) : legacySoundOptionIndex(value);
+  }
+  selectDrumEngine(kit);
 #endif
-    if (paramId == DrumAutomationParamId::DrumEngine) {
-      selectDrumEngine(optionIndex);
-    } else if (paramId == DrumAutomationParamId::DrumVolume) {
-      setParameter(MiniAcidParamId::DrumVolume, paramValue);
-    } else if (paramId == DrumAutomationParamId::Distortion) {
-      setParameter(MiniAcidParamId::DrumDistortion, paramValue);
-    } else if (paramId == DrumAutomationParamId::Compression) {
-      setParameter(MiniAcidParamId::DrumCompression, paramValue);
-    } else if (paramId == DrumAutomationParamId::TransientAttack) {
-      setParameter(MiniAcidParamId::DrumTransientAttack, paramValue);
-    } else if (paramId == DrumAutomationParamId::TransientSustain) {
-      setParameter(MiniAcidParamId::DrumTransientSustain, paramValue);
-    } else if (paramId == DrumAutomationParamId::ReverbMix) {
-      setParameter(MiniAcidParamId::DrumReverbMix, paramValue);
-    } else if (paramId == DrumAutomationParamId::ReverbDecay) {
-      setParameter(MiniAcidParamId::DrumReverbDecay, paramValue);
-    }
+  for (size_t p = 1; p < std::size(kDrumTargets); ++p) {
+    const auto& lane = patternSet.automation[p];
+    const auto target = kDrumTargets[p];
+    const auto& control = params[static_cast<int>(target)];
+    const float value = lane.enabled && lane.hasNodes()
+        ? control.min() + lane.evaluate(t) * kAutomationValueScale * (control.max() - control.min())
+        : globalBase_[static_cast<int>(target)];
+    if (control.value() != value) applyParameter(target, value);
   }
 }
 
@@ -1605,7 +1623,7 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
       }
       const bool drumMutes[] = {muteKick, muteSnare, muteHat, muteOpenHat, muteMidTom,
                                 muteHighTom, muteRim, muteClap};
-      drumSample = drums->renderFrame(drumMutes);
+      drumSample = drums->renderFrame(drumMutes) * nativeKitGain_;
       drumSample += drumSwitchOffset_;
       lastDrumMix_ = drumSample;
       drumSwitchOffset_ = fabsf(drumSwitchOffset_) > .00001f
@@ -1660,6 +1678,11 @@ void MiniAcid::setParameter(MiniAcidParamId id, float value) {
     selectDrumEngine(baseKitIndex_);
     return;
   }
+  applyParameter(id, value);
+  globalBase_[static_cast<int>(id)] = params[static_cast<int>(id)].value();
+}
+
+void MiniAcid::applyParameter(MiniAcidParamId id, float value) {
   params[static_cast<int>(id)].setValue(value);
   if (id == MiniAcidParamId::DrumDistortion) {
     updateDrumDistortion(params[static_cast<int>(id)].value());
@@ -1682,31 +1705,9 @@ void MiniAcid::setParameter(MiniAcidParamId id, float value) {
 }
 
 void MiniAcid::adjustParameter(MiniAcidParamId id, int steps) {
-  if (id == MiniAcidParamId::DrumEngine) {
-    params[static_cast<int>(id)].addSteps(steps);
-    baseKitIndex_ = params[static_cast<int>(id)].optionIndex();
-    selectDrumEngine(baseKitIndex_);
-    return;
-  }
-  params[static_cast<int>(id)].addSteps(steps);
-  if (id == MiniAcidParamId::DrumDistortion) {
-    updateDrumDistortion(params[static_cast<int>(id)].value());
-  }
-  if (id == MiniAcidParamId::DrumCompression) {
-    updateDrumCompression(params[static_cast<int>(id)].value());
-  }
-  if (id == MiniAcidParamId::DrumTransientAttack) {
-    updateDrumTransientAttack(params[static_cast<int>(id)].value());
-  }
-  if (id == MiniAcidParamId::DrumTransientSustain) {
-    updateDrumTransientSustain(params[static_cast<int>(id)].value());
-  }
-  if (id == MiniAcidParamId::DrumReverbMix) {
-    updateDrumReverbMix(params[static_cast<int>(id)].value());
-  }
-  if (id == MiniAcidParamId::DrumReverbDecay) {
-    updateDrumReverbDecay(params[static_cast<int>(id)].value());
-  }
+  const auto& control = params[static_cast<int>(id)];
+  const float base = id == MiniAcidParamId::DrumEngine ? baseKitIndex_ : globalBase_[static_cast<int>(id)];
+  setParameter(id, base + control.step() * steps);
 }
 
 void MiniAcid::randomizeDrumPattern() {
@@ -1833,7 +1834,12 @@ void MiniAcid::upgradeAutomationOptionLanes() {
   for (auto& bank : scene.drumBanks) {
     for (auto& pattern : bank.patterns) {
       upgradeSoundLane(pattern.automation[static_cast<int>(drumId)], drumParameter(drumId), true);
-      for (auto& entry : pattern.kitAutomation) entry.handle = kitParameterHandle(entry.key);
+      pattern.automation[static_cast<int>(drumId)].resolveOptions(drumParameter(drumId));
+      for (auto& entry : pattern.kitAutomation) {
+        entry.handle = kitParameterHandle(entry.key);
+        if (entry.handle >= 0 && kitParameters()[entry.handle].control.hasOptions())
+          entry.lane.resolveOptions(kitParameters()[entry.handle].control);
+      }
     }
   }
 }
@@ -1846,7 +1852,9 @@ void MiniAcid::applySceneStateFromManager() {
     Parameter control = descriptor.control;
     auto saved = values.find(descriptor.key);
     if (saved != values.end()) control.setValue(saved->second);
-    kitBase_[handle] = std::round(control.value());
+    kitBase_[handle] = kitControlValue(descriptor, control.value());
+    kitBaseAuthored_[handle] = saved != values.end();
+    if (kitLive_[handle] < 0 && !kitBaseAuthored_[handle]) kitLive_[handle] = control.value();
   }
   const std::string& drumEngineName = sceneManager_.getDrumEngineName();
   if (!drumEngineName.empty()) {
@@ -1871,27 +1879,18 @@ void MiniAcid::applySceneStateFromManager() {
   muteHighTom = sceneManager_.getDrumMute(kDrumHighTomVoice);
   muteRim = sceneManager_.getDrumMute(kDrumRimVoice);
   muteClap = sceneManager_.getDrumMute(kDrumClapVoice);
-  distortion303Enabled = sceneManager_.getSynthDistortionEnabled(0);
-  distortion3032Enabled = sceneManager_.getSynthDistortionEnabled(1);
-  delay303Enabled = sceneManager_.getSynthDelayEnabled(0);
-  delay3032Enabled = sceneManager_.getSynthDelayEnabled(1);
-
-  const SynthParameters& paramsA = sceneManager_.getSynthParameters(0);
-  const SynthParameters& paramsB = sceneManager_.getSynthParameters(1);
-
-  voice303.setParameter(TB303ParamId::Cutoff, paramsA.cutoff);
-  voice303.setParameter(TB303ParamId::Resonance, paramsA.resonance);
-  voice303.setParameter(TB303ParamId::EnvAmount, paramsA.envAmount);
-  voice303.setParameter(TB303ParamId::EnvDecay, paramsA.envDecay);
-  voice303.setParameter(TB303ParamId::Oscillator, static_cast<float>(paramsA.oscType));
-  voice303.setParameter(TB303ParamId::FilterType, static_cast<float>(paramsA.filterType));
-
-  voice3032.setParameter(TB303ParamId::Cutoff, paramsB.cutoff);
-  voice3032.setParameter(TB303ParamId::Resonance, paramsB.resonance);
-  voice3032.setParameter(TB303ParamId::EnvAmount, paramsB.envAmount);
-  voice3032.setParameter(TB303ParamId::EnvDecay, paramsB.envDecay);
-  voice3032.setParameter(TB303ParamId::Oscillator, static_cast<float>(paramsB.oscType));
-  voice3032.setParameter(TB303ParamId::FilterType, static_cast<float>(paramsB.filterType));
+  for (int voice = 0; voice < 2; ++voice) {
+    const auto& values = sceneManager_.getSynthParameters(voice);
+    set303Parameter(TB303ParamId::Cutoff, values.cutoff, voice);
+    set303Parameter(TB303ParamId::Resonance, values.resonance, voice);
+    set303Parameter(TB303ParamId::EnvAmount, values.envAmount, voice);
+    set303Parameter(TB303ParamId::EnvDecay, values.envDecay, voice);
+    set303Parameter(TB303ParamId::Oscillator, values.oscType, voice);
+    set303Parameter(TB303ParamId::FilterType, values.filterType, voice);
+    set303Parameter(TB303ParamId::MainVolume, values.volume, voice);
+    set303Parameter(TB303ParamId::Delay, sceneManager_.getSynthDelayEnabled(voice), voice);
+    set303Parameter(TB303ParamId::Distortion, sceneManager_.getSynthDistortionEnabled(voice), voice);
+  }
   distortion303.setEnabled(distortion303Enabled);
   distortion3032.setEnabled(distortion3032Enabled);
   delay303.setEnabled(delay303Enabled);
@@ -1910,13 +1909,13 @@ void MiniAcid::applySceneStateFromManager() {
 void MiniAcid::syncSceneStateToManager() {
   sceneManager_.setBpm(bpmValue);
   sceneManager_.setDrumEngineName(kDrumEngineOptions[baseKitIndex_]);
-  sceneManager_.setDrumVolume(params[static_cast<int>(MiniAcidParamId::DrumVolume)].value());
-  sceneManager_.setDrumDistortion(params[static_cast<int>(MiniAcidParamId::DrumDistortion)].value());
-  sceneManager_.setDrumCompression(params[static_cast<int>(MiniAcidParamId::DrumCompression)].value());
-  sceneManager_.setDrumTransientAttack(params[static_cast<int>(MiniAcidParamId::DrumTransientAttack)].value());
-  sceneManager_.setDrumTransientSustain(params[static_cast<int>(MiniAcidParamId::DrumTransientSustain)].value());
-  sceneManager_.setDrumReverbMix(params[static_cast<int>(MiniAcidParamId::DrumReverbMix)].value());
-  sceneManager_.setDrumReverbDecay(params[static_cast<int>(MiniAcidParamId::DrumReverbDecay)].value());
+  sceneManager_.setDrumVolume(globalBase_[static_cast<int>(MiniAcidParamId::DrumVolume)]);
+  sceneManager_.setDrumDistortion(globalBase_[static_cast<int>(MiniAcidParamId::DrumDistortion)]);
+  sceneManager_.setDrumCompression(globalBase_[static_cast<int>(MiniAcidParamId::DrumCompression)]);
+  sceneManager_.setDrumTransientAttack(globalBase_[static_cast<int>(MiniAcidParamId::DrumTransientAttack)]);
+  sceneManager_.setDrumTransientSustain(globalBase_[static_cast<int>(MiniAcidParamId::DrumTransientSustain)]);
+  sceneManager_.setDrumReverbMix(globalBase_[static_cast<int>(MiniAcidParamId::DrumReverbMix)]);
+  sceneManager_.setDrumReverbDecay(globalBase_[static_cast<int>(MiniAcidParamId::DrumReverbDecay)]);
   sceneManager_.setSynthMute(0, mute303);
   sceneManager_.setSynthMute(1, mute303_2);
 
@@ -1928,31 +1927,25 @@ void MiniAcid::syncSceneStateToManager() {
   sceneManager_.setDrumMute(kDrumHighTomVoice, muteHighTom);
   sceneManager_.setDrumMute(kDrumRimVoice, muteRim);
   sceneManager_.setDrumMute(kDrumClapVoice, muteClap);
-  sceneManager_.setSynthDistortionEnabled(0, distortion303Enabled);
-  sceneManager_.setSynthDistortionEnabled(1, distortion3032Enabled);
-  sceneManager_.setSynthDelayEnabled(0, delay303Enabled);
-  sceneManager_.setSynthDelayEnabled(1, delay3032Enabled);
+  sceneManager_.setSynthDistortionEnabled(0, synthParameterBase(TB303ParamId::Distortion, 0) != 0);
+  sceneManager_.setSynthDistortionEnabled(1, synthParameterBase(TB303ParamId::Distortion, 1) != 0);
+  sceneManager_.setSynthDelayEnabled(0, synthParameterBase(TB303ParamId::Delay, 0) != 0);
+  sceneManager_.setSynthDelayEnabled(1, synthParameterBase(TB303ParamId::Delay, 1) != 0);
   sceneManager_.setSongMode(songMode_);
   int songPosToStore = songMode_ ? songPlayheadPosition_ : sceneManager_.getSongPosition();
   sceneManager_.setSongPosition(clampSongPosition(songPosToStore));
 
-  SynthParameters paramsA;
-  paramsA.cutoff = voice303.parameterValue(TB303ParamId::Cutoff);
-  paramsA.resonance = voice303.parameterValue(TB303ParamId::Resonance);
-  paramsA.envAmount = voice303.parameterValue(TB303ParamId::EnvAmount);
-  paramsA.envDecay = voice303.parameterValue(TB303ParamId::EnvDecay);
-  paramsA.oscType = voice303.oscillatorIndex();
-  paramsA.filterType = voice303.parameter(TB303ParamId::FilterType).optionIndex();
-  sceneManager_.setSynthParameters(0, paramsA);
-
-  SynthParameters paramsB;
-  paramsB.cutoff = voice3032.parameterValue(TB303ParamId::Cutoff);
-  paramsB.resonance = voice3032.parameterValue(TB303ParamId::Resonance);
-  paramsB.envAmount = voice3032.parameterValue(TB303ParamId::EnvAmount);
-  paramsB.envDecay = voice3032.parameterValue(TB303ParamId::EnvDecay);
-  paramsB.oscType = voice3032.oscillatorIndex();
-  paramsB.filterType = voice3032.parameter(TB303ParamId::FilterType).optionIndex();
-  sceneManager_.setSynthParameters(1, paramsB);
+  for (int voice = 0; voice < 2; ++voice) {
+    SynthParameters values;
+    values.cutoff = synthParameterBase(TB303ParamId::Cutoff, voice);
+    values.resonance = synthParameterBase(TB303ParamId::Resonance, voice);
+    values.envAmount = synthParameterBase(TB303ParamId::EnvAmount, voice);
+    values.envDecay = synthParameterBase(TB303ParamId::EnvDecay, voice);
+    values.oscType = static_cast<int>(synthParameterBase(TB303ParamId::Oscillator, voice));
+    values.filterType = static_cast<int>(synthParameterBase(TB303ParamId::FilterType, voice));
+    values.volume = synthParameterBase(TB303ParamId::MainVolume, voice);
+    sceneManager_.setSynthParameters(voice, values);
+  }
 }
 
 

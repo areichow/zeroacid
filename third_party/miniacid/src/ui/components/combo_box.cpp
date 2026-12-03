@@ -59,9 +59,9 @@ bool ComboBoxComponent::handleEvent(UIEvent& ui_event) {
     const Rect& bounds = getBoundaries();
     if (!bounds.contains(Point{ui_event.x, ui_event.y})) return false;
     if (options_.empty()) return false;
-    int row_h = bounds.h / static_cast<int>(options_.size());
+    int row_h = compact_ ? bounds.h : bounds.h / static_cast<int>(options_.size());
     if (row_h <= 0) return false;
-    int index = (ui_event.y - bounds.y) / row_h;
+    int index = compact_ ? selected_index_ : (ui_event.y - bounds.y) / row_h;
     selected_index_ = clampIndex(index);
     // now before returning, give a chance for the newly selected
     // component to handle the event
@@ -103,7 +103,7 @@ bool ComboBoxComponent::handleEvent(UIEvent& ui_event) {
     }
   }
   
-  return false;
+  return compact_ && delta != 0;
 }
 
 void ComboBoxComponent::draw(IGfx& gfx) {
@@ -113,8 +113,10 @@ void ComboBoxComponent::draw(IGfx& gfx) {
   int row_h = gfx.fontHeight() + 2;
   if (row_h <= 0) return;
 
-  for (int i = 0; i < static_cast<int>(options_.size()); ++i) {
-    int row_y = bounds.y + i * row_h;
+  const int first = compact_ ? selected_index_ : 0;
+  const int end = compact_ ? std::min(first + 1, optionCount()) : optionCount();
+  for (int i = first; i < end; ++i) {
+    int row_y = bounds.y + (i - first) * row_h;
     if (row_y + row_h > bounds.y + bounds.h) break;
 
     bool selected = (i == selected_index_);

@@ -82,6 +82,7 @@ class PatternStepGridComponent : public FocusableComponent {
 
 class NotesPatternEditPage : public IPage {
  public:
+  const char* inputContext() const override { return "bass"; }
   NotesPatternEditPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard, int voice_index);
   void draw(IGfx& gfx) override;
   bool handleEvent(UIEvent& ui_event) override;
