@@ -180,6 +180,9 @@ license and conversion. The reference and adapter dry comparison uses the same
 replacement samples on both sides; it does not claim parity with upstream's
 original WAVs. Run `bash tests/compare-schwung-9w9.sh .local/schwung-9W9`
 for that comparison and `bash tests/check-schwung-9w9-mutes.sh` for mutes.
+`bash tests/compare-9w9-tonal-voices.sh .local/schwung-9W9` compares the
+synthesized voices with upstream versus replacement samples loaded; it is
+bit-identical on the development host.
 
 ## Six-kit comparison reel
 
