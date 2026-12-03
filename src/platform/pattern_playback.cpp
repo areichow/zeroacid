@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: MIT
+#include "pattern_playback.h"
+
+#include "pattern.h"
+#include "master_recording.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+#if USE_DESKTOP
+#include <SDL.h>
+#else
+#define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
+#define MA_ENABLE_PULSEAUDIO
+#define MA_ENABLE_ALSA
+#define MA_NO_DECODING
+#define MA_NO_ENCODING
+#define MA_NO_NODE_GRAPH
+#define MA_NO_GENERATION
+#define MINIAUDIO_IMPLEMENTATION
+#include <miniaudio.h>
+#endif
+
+namespace {
+
+constexpr unsigned kPeriodFrames = 512;
+
+// One producer owns writes, and the device callback owns reads. Publish complete
+// blocks with release/acquire before handing their slots to the other side.
+class AudioQueue {
+public:
+    static constexpr uint32_t kCapacity = 4096;
+    AudioQueue(platform::MasterRecording& recording, model::MidiTimeline& timeline)
+        : recording_(recording), timeline_(timeline), first_(timeline.rendered.load()) {}
+
+    uint32_t queued_for_producer() const {
+        return write_.load(std::memory_order_relaxed) - read_.load(std::memory_order_acquire);
+    }
+
+    void push(const int16_t* samples, uint32_t count) {
+        const auto write = write_.load(std::memory_order_relaxed);
+        for (uint32_t i = 0; i < count; ++i) data_[(write + i) % kCapacity] = samples[i];
+        write_.store(write + count, std::memory_order_release);
+    }
+
+    void pop(int16_t* samples, uint32_t frames) {
+        const auto read = read_.load(std::memory_order_relaxed);
+        const auto count = std::min(frames, write_.load(std::memory_order_acquire) - read);
+        for (uint32_t i = 0; i < count; ++i) samples[i] = data_[(read + i) % kCapacity];
+        std::fill(samples + count, samples + frames, 0);
+        missing_frames_ += frames - count;
+        read_.store(read + count, std::memory_order_release);
+        timeline_.presented.store(first_ + read + count, std::memory_order_release);
+        recording_.capture(samples, frames);
+    }
+
+    // Read only after the device has closed and its callback has returned.
+    uint32_t missing_frames() const { return missing_frames_; }
+
+private:
+    static_assert(std::atomic<uint32_t>::is_always_lock_free);
+    platform::MasterRecording& recording_;
+    model::MidiTimeline& timeline_;
+    const uint32_t first_;
+    std::array<int16_t, kCapacity> data_{};
+    std::atomic<uint32_t> read_{0};
+    std::atomic<uint32_t> write_{0};
+    uint32_t missing_frames_ = 0;
+};
+
+#if USE_DESKTOP
+void render(void* source, Uint8* output, int bytes) {
+    static_cast<AudioQueue*>(source)->pop(reinterpret_cast<int16_t*>(output),
+                                          bytes / sizeof(int16_t));
+}
+
+class Output {
+public:
+    bool start(AudioQueue& queue, const std::string& sink) {
+        initialized_ = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
+        if (initialized_) {
+            SDL_AudioSpec requested{}, callback{};
+            requested.freq = SAMPLE_RATE;
+            requested.format = AUDIO_S16SYS;
+            requested.channels = 1;
+            requested.samples = kPeriodFrames;
+            requested.callback = render;
+            requested.userdata = &queue;
+            // SDL converts to the hardware format internally when no changes are allowed.
+            device_ = SDL_OpenAudioDevice(sink.empty() ? nullptr : sink.c_str(), 0, &requested, &callback, 0);
+            if (device_) {
+                std::fprintf(stderr, "SDL %s callback: %d Hz, S16, %u channel, %u frames\n",
+                             SDL_GetCurrentAudioDriver(), callback.freq,
+                             unsigned(callback.channels), unsigned(callback.samples));
+                SDL_PauseAudioDevice(device_, 0);
+                return true;
+            }
+        }
+        std::fprintf(stderr, "SDL playback failed: %s\n", SDL_GetError());
+        return false;
+    }
+
+    bool started() const { return device_ && SDL_GetAudioDeviceStatus(device_) == SDL_AUDIO_PLAYING; }
+    ~Output() {
+        if (device_) SDL_CloseAudioDevice(device_);
+        if (initialized_) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+
+private:
+    SDL_AudioDeviceID device_ = 0;
+    bool initialized_ = false;
+};
+#else
+void log_audio(void*, ma_uint32 level, const char* message) {
+    if (level <= MA_LOG_LEVEL_WARNING || std::strstr(message, "Playback actual attr:")) {
+        std::fputs(message, stderr);
+    }
+}
+
+void render(ma_device* device, void* output, const void*, ma_uint32 frames) {
+    static_cast<AudioQueue*>(device->pUserData)->pop(static_cast<int16_t*>(output), frames);
+}
+
+class Output {
+public:
+    bool start(AudioQueue& queue, const std::string& sink) {
+        const bool alsa = sink.rfind("alsa:", 0) == 0;
+        const ma_backend backend = alsa ? ma_backend_alsa : ma_backend_pulseaudio;
+        const auto name = alsa ? sink.substr(5) : sink;
+        if ((!sink.empty() && name.empty()) || name.size() >= sizeof(ma_device_id{}.alsa)) return false;
+        auto context = ma_context_config_init();
+        context.pulse.pApplicationName = "ZeroAcid";
+        log_initialized_ = ma_log_init(nullptr, &log_) == MA_SUCCESS;
+        if (log_initialized_) {
+            ma_log_register_callback(&log_, ma_log_callback_init(log_audio, nullptr));
+            context.pLog = &log_;
+        }
+        auto config = ma_device_config_init(ma_device_type_playback);
+        config.sampleRate = SAMPLE_RATE;
+        config.playback.format = ma_format_s16;
+        config.playback.channels = 1;
+        ma_device_id device_id{};
+        if (!name.empty()) {
+            std::memcpy(alsa ? device_id.alsa : device_id.pulse, name.c_str(), name.size() + 1);
+            config.playback.pDeviceID = &device_id;
+        }
+        config.periodSizeInFrames = kPeriodFrames;
+        config.periods = 3;
+        config.pulse.pStreamNamePlayback = "ZeroAcid";
+        config.dataCallback = render;
+        config.pUserData = &queue;
+        ma_result result = ma_device_init_ex(&backend, 1, &context, &config, &device_);
+        if (result == MA_SUCCESS) {
+            initialized_ = true;
+            result = ma_device_start(&device_);
+            if (result == MA_SUCCESS) {
+                const auto& format = device_.playback;
+                std::fprintf(stderr, "ZeroAcid engine: %d Hz, S16 mono. %s stream: %u Hz, %s, %u channels.\n",
+                             SAMPLE_RATE, alsa ? "ALSA" : "PulseAudio", format.internalSampleRate, ma_get_format_name(format.internalFormat),
+                             format.internalChannels);
+                return true;
+            }
+        }
+        std::fprintf(stderr, "%s playback (%s) failed: %s (%d)\n",
+                     alsa ? "ALSA" : "PulseAudio", name.empty() ? "default" : name.c_str(), ma_result_description(result), int(result));
+        return false;
+    }
+
+    bool started() const { return initialized_ && ma_device_is_started(&device_); }
+    ~Output() {
+        if (initialized_) ma_device_uninit(&device_);
+        if (log_initialized_) ma_log_uninit(&log_);
+    }
+
+private:
+    ma_log log_{};
+    bool log_initialized_ = false;
+    ma_device device_{};
+    bool initialized_ = false;
+};
+#endif
+
+} // namespace
+
+namespace platform {
+
+PatternPlayback::PatternPlayback(model::Pattern& pattern, MasterRecording& recording)
+    : pattern_(pattern), recording_(recording), worker_(&PatternPlayback::run, this) {}
+
+PatternPlayback::~PatternPlayback() {
+    {
+        std::lock_guard lock(mutex_);
+        quitting_ = true;
+    }
+    changed_.notify_one();
+    worker_.join();
+}
+
+void PatternPlayback::set_playing(bool playing) {
+    {
+        std::lock_guard lock(mutex_);
+        if (requested_ == playing) return;
+        requested_ = playing;
+    }
+    changed_.notify_one();
+}
+
+PlaybackState PatternPlayback::state() const {
+    std::lock_guard lock(mutex_);
+    return state_;
+}
+
+void PatternPlayback::set_external_sink(std::string sink) {
+    std::lock_guard lock(mutex_);
+    if (sink_ == sink) return;
+    sink_ = std::move(sink);
+    ++route_version_;
+    changed_.notify_one();
+}
+
+bool PatternPlayback::external_connected() const {
+    std::lock_guard lock(mutex_);
+    return routed_;
+}
+
+void PatternPlayback::run() {
+    constexpr uint32_t target_frames = 4 * kPeriodFrames;
+    constexpr uint32_t block_frames = AUDIO_BUFFER_SAMPLES;
+
+    std::unique_lock lock(mutex_);
+    while (!quitting_) {
+        changed_.wait(lock, [this] { return quitting_ || requested_; });
+        if (quitting_) break;
+
+        state_ = PlaybackState::Opening;
+        const auto version = route_version_;
+        const auto sink = sink_;
+        lock.unlock();
+        AudioQueue queue(recording_, pattern_.midi);
+        std::array<int16_t, block_frames> block{};
+        const auto fill = [&] {
+            for (uint32_t i = 0; i < target_frames / block_frames; ++i) {
+                if (queue.queued_for_producer() > target_frames - block_frames ||
+                    !pattern_.try_render(block.data(), block.size())) break;
+                queue.push(block.data(), block.size());
+            }
+        };
+        fill();
+
+        bool opened;
+        {
+            auto output = std::make_unique<Output>();
+            bool routed = !sink.empty() && output->start(queue, sink);
+            if (!routed) output = std::make_unique<Output>();
+            opened = routed || output->start(queue, "");
+            lock.lock();
+            routed_ = routed;
+            if (opened) {
+                state_ = PlaybackState::Playing;
+                while (!quitting_ && requested_ && route_version_ == version) {
+                    lock.unlock();
+                    if (!output->started() && routed) {
+                        output = std::make_unique<Output>();
+                        routed = false;
+                        opened = output->start(queue, "");
+                    }
+                    if (opened && output->started()) fill();
+                    else if (!routed) opened = false;
+                    lock.lock();
+                    routed_ = routed;
+                    if (!opened) break;
+                    changed_.wait_for(lock, std::chrono::milliseconds(3),
+                                      [this,version] { return quitting_ || !requested_ || route_version_ != version; });
+                }
+                state_ = PlaybackState::Stopping;
+            }
+            if (!opened) requested_ = false;
+            routed_ = false;
+            lock.unlock();
+        }
+        if (opened) std::fprintf(stderr, "Audio queue missed %u engine frames\n", queue.missing_frames());
+        lock.lock();
+        state_ = opened ? PlaybackState::Stopped : PlaybackState::Error;
+    }
+}
+
+} // namespace platform

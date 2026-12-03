@@ -1,0 +1,66 @@
+/*
+ * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+
+#include "base_model.h"
+#include "master_recording.h"
+#include "external_io.h"
+#include "pattern.h"
+#include "scene_session.h"
+#include "pattern_playback.h"
+#include "subjects.h"
+
+#include <optional>
+
+namespace viewmodel {
+
+class BaseViewModel {
+public:
+    lv_subject_t* title_subject();
+    lv_subject_t* status_subject();
+    lv_subject_t* dark_mode_subject();
+    lv_subject_t* quit_requested_subject();
+
+    bool is_dark_mode() const;
+    void set_dark_mode(bool enabled);
+    void toggle_dark_mode();
+    template <typename Action>
+    decltype(auto) with_engine(Action action) {
+        return pattern_.with_engine(action);
+    }
+    void toggle_playback();
+    void set_playing(bool playing);
+    platform::PlaybackState refresh_playback_status();
+    void request_quit();
+    void shutdown_audio();
+    void publish_controls(const model::SynthControls& before, const model::SynthControls& after) {
+        io_->publish_controls(before, after);
+    }
+    void configure_external(const model::ExternalSettings& settings);
+    platform::ExternalStatus external_status() const { return io_->status(); }
+    bool external_audio_connected() const { return playback_->external_connected(); }
+    bool recording_active() const { return recording_.active(); }
+    bool start_recording() { return recording_.start(); }
+    void stop_recording() { recording_.stop(); }
+    std::optional<platform::MasterRecording::Result> recording_result() { return recording_.take_result(); }
+    bool recovered_at_startup() const { return scenes_.recovered_at_startup(); }
+    model::SceneSession::Flush flush_scenes() { return scenes_.flush(); }
+
+private:
+    model::BaseModel model_;
+    reactive::StringSubject<32> title_subject_{model_.app_title()};
+    reactive::StringSubject<112> status_subject_{"Stopped"};
+    reactive::BoolSubject dark_mode_subject_{model_.dark_mode()};
+    reactive::BoolSubject quit_requested_subject_{false};
+    platform::PlaybackState last_status_ = platform::PlaybackState::Stopped;
+    model::SceneSession scenes_;
+    model::Pattern pattern_{&scenes_};
+    platform::MasterRecording recording_;
+    std::optional<platform::ExternalIo> io_{std::in_place, pattern_};
+    std::optional<platform::PatternPlayback> playback_{std::in_place, pattern_, recording_};
+};
+
+} // namespace viewmodel

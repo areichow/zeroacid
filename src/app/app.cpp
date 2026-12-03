@@ -1,0 +1,319 @@
+#include "external_setup.h"
+#include "hotkeys.h"
+#include "zero_keys.h"
+/*
+ * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "app.h"
+
+#include "application_config.h"
+#include "asset_manager.h"
+#include "logger.h"
+#include "linux_input.h"
+#include "screenshot_service.h"
+#include "editor_screen.h"
+#include "base_viewmodel.h"
+#include "theme.h"
+#include "toast.h"
+
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+#if USE_DESKTOP
+#include "desktop_simulator_frame.h"
+#endif
+
+#if !USE_DESKTOP
+#if APP_USE_DRM
+#include "src/drivers/display/drm/lv_linux_drm.h"
+#else
+#include "src/drivers/display/fb/lv_linux_fbdev.h"
+#endif
+#endif
+
+#ifndef APP_FRAMEBUFFER_DEVICE
+#define APP_FRAMEBUFFER_DEVICE "/dev/fb0"
+#endif
+
+#ifndef APP_DRM_DEVICE
+#define APP_DRM_DEVICE "/dev/dri/card0"
+#endif
+
+#ifndef APP_DRM_CONNECTOR_ID
+#define APP_DRM_CONNECTOR_ID -1
+#endif
+
+#ifndef APP_CONFIG_FILE
+#define APP_CONFIG_FILE "zeroacid.conf"
+#endif
+
+namespace app {
+namespace {
+
+void quit_requested_observer(lv_observer_t* observer, lv_subject_t* subject) {
+    auto* running = static_cast<bool*>(lv_observer_get_user_data(observer));
+    if (running && lv_subject_get_int(subject)) {
+        *running = false;
+    }
+}
+
+class ShortcutController {
+public:
+    ShortcutController(viewmodel::BaseViewModel& model, screen::EditorScreen& editor,
+                       ApplicationConfig& config, std::string path)
+        : model_(model), editor_(editor), toast_(lv_layer_top()), config_(config),
+          path_(std::move(path)), setup_(config), hotkeys_(config.hotkeys) {
+        toast_.build();
+        zero_keys::shortcut_label = [this](const std::string& name, const char* fallback) {
+            return hotkeys_.label(name, fallback);
+        };
+        if (model_.recovered_at_startup()) {
+            toast_.show("Scene load failed. Recovery opened", view::widgets::ToastTone::Error, 4500);
+        }
+        if (!hotkeys_.errors.empty())
+            toast_.show("Invalid hotkeys: " + hotkeys_.errors, view::widgets::ToastTone::Error, 4500);
+        platform::set_keyboard_listener(keyboard_listener, this);
+    }
+
+    ~ShortcutController() {
+        zero_keys::shortcut_label = {};
+        platform::clear_keyboard_listener(keyboard_listener, this);
+    }
+
+    void show_audio_error() {
+        toast_.show(lv_subject_get_string(model_.status_subject()), view::widgets::ToastTone::Error, 4500);
+    }
+
+    void show_recording_result() {
+        if (const auto result = model_.recording_result()) {
+            const auto tone = result->success ? view::widgets::ToastTone::Success : view::widgets::ToastTone::Error;
+            toast_.show(result->message, tone, 3500);
+        }
+    }
+
+private:
+    void handle_key(platform::KeyboardEvent key) {
+        if (!hotkeys_.resolve(setup_visible_ ? "dialog" : editor_.hotkey_context(), key)) return;
+        const auto lower = key.key < 128 ? std::tolower(static_cast<unsigned char>(key.key)) : 0;
+        if ((key.ctrl || key.meta) && lower == 'q') {
+            if (!key.repeat) model_.request_quit();
+            return;
+        }
+        if (key.ctrl && lower == 'u' && !key.repeat &&
+            (setup_visible_ || editor_.hotkey_context() != "dialog")) {
+            setup_visible_ = !setup_visible_;
+            if (setup_visible_) editor_.set_overlay([this](IGfx& gfx) {
+                setup_.draw(gfx, model_.external_status(), model_.external_audio_connected());
+            });
+            else { setup_.cancel(); editor_.set_overlay({}); }
+            return;
+        }
+        if ((key.ctrl || key.meta) && lower == 'r') {
+            if (key.repeat) return;
+            if (model_.recording_active()) {
+                model_.stop_recording();
+            } else if (!model_.with_engine([](MiniAcid& engine) { return engine.isPlaying(); })) {
+                toast_.show("Press Space to play before recording", view::widgets::ToastTone::Warning, 2200);
+            } else if (!model_.start_recording()) {
+                toast_.show("Recording unavailable. Wait for the previous take", view::widgets::ToastTone::Warning, 3000);
+            }
+            return;
+        }
+        if (key.key == platform::kKeyPrintScreen) {
+            if (!key.repeat) {
+                const auto result = platform::screenshot::capture_active_screen();
+                toast_.show(result.success ? "Saved to " + result.path : "Screenshot failed: " + result.error,
+                            result.success ? view::widgets::ToastTone::Success : view::widgets::ToastTone::Error,
+                            4500);
+            }
+            return;
+        }
+
+        UIEvent event{};
+        event.event_type = MINIACID_KEY_DOWN;
+        event.shift = key.shift;
+        event.ctrl = key.ctrl;
+        event.alt = key.alt;
+        event.meta = key.meta;
+        event.repeat = key.repeat;
+        switch (key.key) {
+            case LV_KEY_LEFT: event.scancode = MINIACID_LEFT; break;
+            case LV_KEY_RIGHT: event.scancode = MINIACID_RIGHT; break;
+            case LV_KEY_UP: event.scancode = MINIACID_UP; break;
+            case LV_KEY_DOWN: event.scancode = MINIACID_DOWN; break;
+            case LV_KEY_ESC:
+            case platform::kKeyHelp: event.scancode = MINIACID_ESCAPE; break;
+            case platform::kKeyPageUp: event.key = '['; break;
+            case platform::kKeyPageDown: event.key = ']'; break;
+            case LV_KEY_ENTER: event.key = '\n'; break;
+            case LV_KEY_PREV: event.shift = true; [[fallthrough]];
+            case LV_KEY_NEXT: event.key = '\t'; break;
+            case LV_KEY_DEL:
+            case LV_KEY_BACKSPACE: event.key = '\b'; break;
+            default:
+                if (key.key >= 32 && key.key < 127) event.key = static_cast<char>(key.key);
+                break;
+        }
+
+        if (!event.key && event.scancode == MINIACID_NO_SCANCODE) return;
+        if (setup_visible_) {
+            const auto result = setup_.handle(event, model_.external_status());
+            if (result == ExternalSetup::Result::Close) {
+                setup_visible_ = false;
+                setup_.cancel();
+                editor_.set_overlay({});
+            } else if (result == ExternalSetup::Result::Save) {
+                std::string error;
+                if (save_application_config(path_, config_, error)) {
+                    setup_.saved();
+                    model_.configure_external(config_.external);
+                    toast_.show("Setup saved", view::widgets::ToastTone::Success, 1200);
+                } else toast_.show(error, view::widgets::ToastTone::Error, 3200);
+            }
+            return;
+        }
+        editor_.handle_event(event);
+        using Flush = model::SceneSession::Flush;
+        switch (model_.flush_scenes()) {
+            case Flush::Saved:
+                toast_.show("Scene saved", view::widgets::ToastTone::Success, 1400);
+                break;
+            case Flush::Failed:
+                toast_.show("Save failed. Check data folder", view::widgets::ToastTone::Error, 4500);
+                break;
+            default:
+                break;
+        }
+    }
+
+    static void keyboard_listener(const platform::KeyboardEvent& key, void* user_data) {
+        static_cast<ShortcutController*>(user_data)->handle_key(key);
+    }
+
+    viewmodel::BaseViewModel& model_;
+    screen::EditorScreen& editor_;
+    view::widgets::Toast toast_;
+    ApplicationConfig& config_;
+    std::string path_;
+    ExternalSetup setup_;
+    Hotkeys hotkeys_;
+    bool setup_visible_ = false;
+};
+
+#if !USE_DESKTOP
+lv_display_t* init_device_display() {
+#if APP_USE_DRM
+    auto* display = lv_linux_drm_create();
+    if (!display) {
+        return nullptr;
+    }
+
+    if (lv_linux_drm_set_file(display, APP_DRM_DEVICE, APP_DRM_CONNECTOR_ID) != LV_RESULT_OK) {
+        lv_display_delete(display);
+        return nullptr;
+    }
+
+    platform::init_key_input(display);
+    return display;
+#else
+    auto* display = lv_linux_fbdev_create();
+    if (!display) {
+        return nullptr;
+    }
+
+    if (lv_linux_fbdev_set_file(display, APP_FRAMEBUFFER_DEVICE) != LV_RESULT_OK) {
+        lv_display_delete(display);
+        return nullptr;
+    }
+
+    platform::init_key_input(display);
+    return display;
+#endif
+}
+#endif
+
+} // namespace
+
+int Application::run(bool reference_size) {
+    logger::Logger::init();
+    logger::Logger::set_tag("zeroacid");
+
+    lv_init();
+
+    AssetManager assets;
+    for (const auto& root : assets.roots()) {
+        LOG_INFO("asset root: {}", root.string());
+    }
+
+    viewmodel::BaseViewModel view_model;
+    ApplicationConfig config;
+    std::string config_error;
+    load_application_config(APP_CONFIG_FILE, config, config_error);
+    const auto config_path = user_config_path(APP_CONFIG_FILE, config_error);
+    if (!config_path.empty()) load_application_config(config_path, config, config_error);
+    if (!config_error.empty()) LOG_WARN("Config settings: {}", config_error);
+    view_model.set_dark_mode(config.dark_mode);
+    view_model.configure_external(config.external);
+
+#if USE_DESKTOP
+    DesktopSimulatorFrame simulator_frame(assets);
+    auto* display = simulator_frame.display();
+#else
+    auto* display = init_device_display();
+#endif
+    if (!display) {
+        LOG_ERROR("failed to initialize display");
+        return 1;
+    }
+
+    auto* standard_font = assets.load_standard_font(14);
+    view::apply_lvgl_theme(display,
+                           view_model.is_dark_mode(),
+                           standard_font ? standard_font : LV_FONT_DEFAULT);
+
+#if USE_DESKTOP
+    simulator_frame.bind_dark_mode(view_model.dark_mode_subject());
+#endif
+
+    screen::EditorScreen editor(view_model, assets, reference_size);
+    lv_screen_load(editor.root());
+    ShortcutController shortcuts(view_model, editor, config, config_path);
+
+    auto previous_playback = platform::PlaybackState::Stopped;
+    bool running = true;
+    auto* quit_observer = lv_subject_add_observer(view_model.quit_requested_subject(),
+                                                  quit_requested_observer,
+                                                  &running);
+
+    LOG_INFO("LVGL app started at {}x{}", lv_display_get_horizontal_resolution(display),
+             lv_display_get_vertical_resolution(display));
+    while (running
+#if USE_DESKTOP
+           && simulator_frame.process_events()
+#endif
+    ) {
+        const auto playback = view_model.refresh_playback_status();
+        if (playback == platform::PlaybackState::Error && playback != previous_playback) {
+            shortcuts.show_audio_error();
+        }
+        previous_playback = playback;
+        shortcuts.show_recording_result();
+        lv_timer_handler();
+        lv_delay_ms(5);
+    }
+
+    if (quit_observer) {
+        lv_observer_remove(quit_observer);
+    }
+
+    view_model.shutdown_audio();
+    return 0;
+}
+
+} // namespace app

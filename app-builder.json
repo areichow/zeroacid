@@ -1,0 +1,34 @@
+{
+  "app_name": "ZeroAcid",
+  "package_name": "zeroacid",
+  "version": "0.2.1",
+  "description": "Miniacid pattern and song editor for CardputerZero",
+  "store": {
+    "summary": "Edit miniacid bass, drum, and song patterns on CardputerZero.",
+    "description": "A keyboard-controlled acid instrument with two 303 lines, drums, automation, and a song arranger.",
+    "categories": [
+      "Media"
+    ],
+    "screenshots": [
+      "screenshot/zeroacid-bass-editor.png",
+      "screenshot/zeroacid-song-editor.png"
+    ],
+    "icon": "assets/images/zeroacid.png",
+    "license": "MIT",
+    "source_repo": "",
+    "author": {
+      "display_name": "Aaron Reichow"
+    },
+    "share_code": "",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": false,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  },
+  "bin_name": "zeroacid"
+}

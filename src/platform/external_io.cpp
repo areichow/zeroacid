@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: MIT
+#include "external_io.h"
+#include "midi_input.h"
+#include "pattern.h"
+#include <chrono>
+
+#if defined(__linux__)
+#include <cerrno>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <fcntl.h>
+#include <linux/i2c.h>
+#include <linux/i2c-dev.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <poll.h>
+#include <unistd.h>
+#endif
+
+namespace platform {
+ExternalIo::ExternalIo(model::Pattern& pattern) : pattern_(pattern), worker_(&ExternalIo::run, this) {}
+ExternalIo::~ExternalIo() { quitting_ = true; worker_.join(); }
+
+void ExternalIo::configure(const model::ExternalSettings& settings) {
+    std::lock_guard lock(mutex_);
+    settings_ = settings;
+    ++revision_;
+}
+
+void ExternalIo::publish_controls(const model::SynthControls& before, const model::SynthControls& after) {
+    if (before == after) return;
+    std::lock_guard lock(mutex_);
+    if (!settings_.midi_out) return;
+    for (int voice = 0; voice < 2; ++voice)
+        for (size_t i = 0; i < before[voice].size(); ++i)
+            if (before[voice][i] != after[voice][i]) pending_cc_[voice][i] = after[voice][i];
+}
+
+ExternalStatus ExternalIo::status() const {
+    std::lock_guard lock(mutex_);
+    return status_;
+}
+
+#if defined(__linux__)
+namespace {
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+struct Fd {
+    int value = -1;
+    ~Fd() { close(); }
+    void close() { if (value >= 0) ::close(value); value = -1; }
+};
+
+struct Port { std::string id; fs::path path; };
+std::vector<Port> midi_ports() {
+    std::vector<Port> ports;
+    std::error_code error;
+    for (fs::directory_iterator it("/dev/snd", error), end; !error && it != end; it.increment(error)) {
+        int card, device, used = 0;
+        const auto name = it->path().filename().string();
+        if (std::sscanf(name.c_str(), "midiC%dD%d%n", &card, &device, &used) != 2 ||
+            used != static_cast<int>(name.size())) continue;
+        std::string id;
+        std::ifstream("/proc/asound/card" + std::to_string(card) + "/id") >> id;
+        if (!id.empty()) ports.push_back({id + ":" + std::to_string(device), it->path()});
+    }
+    std::sort(ports.begin(), ports.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    return ports;
+}
+
+std::vector<std::string> alsa_sinks() {
+    std::vector<std::string> result;
+    std::ifstream pcm("/proc/asound/pcm");
+    std::string row;
+    while (std::getline(pcm, row)) {
+        int card, device;
+        if (row.find("playback ") == std::string::npos ||
+            std::sscanf(row.c_str(), "%d-%d:", &card, &device) != 2) continue;
+        std::string id;
+        std::ifstream("/proc/asound/card" + std::to_string(card) + "/id") >> id;
+        if (!id.empty()) result.push_back("alsa:hw:CARD=" + id + ",DEV=" + std::to_string(device));
+    }
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+int open_port(const std::vector<Port>& ports, const std::string& id, int mode) {
+    if (id.rfind("/dev/pts/", 0) == 0 && id.find_first_not_of("0123456789", 9) == std::string::npos)
+        return ::open(id.c_str(), mode | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
+    const auto port = std::find_if(ports.begin(), ports.end(), [&](const auto& p) {
+        return id.empty() || id == p.id;
+    });
+    return port == ports.end() ? -1 : ::open(port->path.c_str(), mode | O_NONBLOCK | O_CLOEXEC);
+}
+
+bool encoder_register(int fd, uint8_t reg, uint8_t* data, uint16_t count) {
+    i2c_msg messages[] = {{0x41, 0, 1, &reg}, {0x41, I2C_M_RD, count, data}};
+    i2c_rdwr_ioctl_data transfer{messages, 2};
+    return ioctl(fd, I2C_RDWR, &transfer) == 2;
+}
+
+bool encoder_led(int fd, int index, const std::array<uint8_t,3>& rgb) {
+    uint8_t data[] = {static_cast<uint8_t>(0x70 + index * 3), rgb[0], rgb[1], rgb[2]};
+    i2c_msg message{0x41, 0, sizeof(data), data};
+    i2c_rdwr_ioctl_data transfer{&message, 1};
+    return ioctl(fd, I2C_RDWR, &transfer) == 1;
+}
+
+int32_t signed_counter(const uint8_t* bytes) {
+    const uint32_t raw = uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8 |
+                         uint32_t(bytes[2]) << 16 | uint32_t(bytes[3]) << 24;
+    return static_cast<int32_t>(raw);
+}
+
+bool poll_encoder(int fd, model::Pattern& pattern, bool& seeded,
+                  std::array<int32_t,8>& previous, std::array<std::array<uint8_t,3>,8>& colors,
+                  model::SynthControls& before, model::SynthControls& after) {
+    uint8_t counters[32];
+    for (int i = 0; i < 8; ++i)
+        if (!encoder_register(fd, static_cast<uint8_t>(i * 4), counters + i * 4, 4)) return false;
+    auto next = colors;
+    constexpr unsigned tint[4][3] = {{242,188,159},{169,202,239},{197,181,244},{156,222,196}};
+    pattern.with_engine([&](MiniAcid& engine) {
+        before = model::synth_controls(engine);
+        for (int i = 0; i < 8; ++i) {
+            const auto counter = signed_counter(counters + i * 4);
+            const auto delta = int64_t(counter) - previous[i];
+            previous[i] = counter;
+            auto parameter = static_cast<TB303ParamId>(i % 4);
+            if (seeded && delta) engine.adjust303Parameter(parameter, std::clamp<int64_t>(delta,-32,32), i / 4);
+            const auto brightness = std::log1p(9.f * engine.parameter303(parameter, i / 4).normalized()) /
+                                    std::log(10.f);
+            for (int ch = 0; ch < 3; ++ch) next[i][ch] = std::lround(tint[i % 4][ch] * brightness);
+        }
+        after = model::synth_controls(engine);
+    });
+    for (int i = 0; i < 8; ++i)
+        if ((!seeded || colors[i] != next[i]) && !encoder_led(fd, i, next[i])) return false;
+    colors = next;
+    seeded = true;
+    return true;
+}
+}
+
+void ExternalIo::run() {
+    Fd input, output, encoder;
+    model::MidiInput router;
+    model::MidiParser parser;
+    model::ExternalSettings settings;
+    ExternalStatus state;
+    unsigned revision = ~0u;
+    auto scan = std::chrono::steady_clock::time_point{};
+    auto encoder_wake = scan;
+    bool seeded = false;
+    std::array<int32_t,8> counters{};
+    std::array<std::array<uint8_t,3>,8> colors{};
+    std::array<int,2> sounding{-1,-1};
+    uint8_t drum_sounding = 0;
+    bool write_failed = false;
+    const auto send = [&](int kind, int channel, int note, int velocity) {
+        if (output.value < 0) return;
+        const uint8_t bytes[] = {static_cast<uint8_t>(kind | (channel - 1)),
+                                 static_cast<uint8_t>(note), static_cast<uint8_t>(velocity)};
+        if (::write(output.value, bytes, sizeof(bytes)) != sizeof(bytes)) write_failed = true;
+    };
+    const auto bass_off = [&](int voice) {
+        if (sounding[voice] >= 0) send(0x80, settings.send[voice], sounding[voice], 0);
+        sounding[voice] = -1;
+    };
+    const auto drum_off = [&](int lane) {
+        if (!(drum_sounding & (1u << lane))) return;
+        const auto& route = settings.drums[lane];
+        send(0x80, route.send ? route.send : settings.send[2], route.send_note, 0);
+        drum_sounding &= ~(1u << lane);
+    };
+    const auto release = [&] {
+        for (int voice = 0; voice < 2; ++voice) bass_off(voice);
+        for (int lane = 0; lane < 8; ++lane) drum_off(lane);
+    };
+    const auto disconnect = [&] {
+        input.close();
+        parser = {};
+        pattern_.with_engine([&](MiniAcid& engine) {
+            router.panic(engine);
+            engine.setExternalMonitor(false);
+        });
+    };
+    while (!quitting_) {
+        decltype(pending_cc_) controls;
+        bool changed = false;
+        model::ExternalSettings next;
+        {
+            std::lock_guard lock(mutex_);
+            controls.swap(pending_cc_);
+            if (revision != revision_) {
+                changed = true;
+                revision = revision_;
+                next = settings_;
+            }
+        }
+        if (changed) {
+            controls = {};
+            release();
+            settings = std::move(next);
+            disconnect();
+            output.close();
+            encoder.close();
+            seeded = false;
+            scan = {};
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= scan) {
+            const auto ports = midi_ports();
+            state.midi_ports.clear();
+            state.audio_sinks = alsa_sinks();
+            for (const auto& port : ports) state.midi_ports.push_back(port.id);
+            if (settings.midi_in && input.value < 0) {
+                input.value = open_port(ports, settings.source, O_RDONLY);
+                if (input.value >= 0)
+                    pattern_.with_engine([](MiniAcid& e) { e.setExternalMonitor(true); });
+            }
+            if (settings.midi_out && output.value < 0)
+                output.value = open_port(ports, settings.destination, O_WRONLY);
+            if (settings.encoder && encoder.value < 0 && settings.encoder_bus.rfind("/dev/i2c-",0) == 0 &&
+                settings.encoder_bus.size() > 9 && settings.encoder_bus.find_first_not_of("0123456789",9) == std::string::npos) {
+                encoder.value = ::open(settings.encoder_bus.c_str(), O_RDWR | O_CLOEXEC);
+                if (encoder.value >= 0) {
+                    uint8_t id[2]{};
+                    if (!encoder_register(encoder.value, 0xfe, id, 1) ||
+                        !encoder_register(encoder.value, 0xff, id + 1, 1) || !id[0] || id[0] == 255 || id[1] != 0x41)
+                        encoder.close();
+                }
+            }
+            scan = now + 1s;
+        }
+        if (input.value >= 0) {
+            uint8_t bytes[128];
+            const auto received = ::read(input.value, bytes, sizeof(bytes));
+            if (received == 0 || (received < 0 && errno != EAGAIN && errno != EINTR)) disconnect();
+            if (received > 0) pattern_.with_engine([&](MiniAcid& engine) {
+                for (ssize_t i = 0; i < received; ++i)
+                    parser.byte(bytes[i], [&](auto message) { router.receive(engine, settings, message); });
+            });
+        }
+        if (!pattern_.midi.playing.load() || pattern_.midi.overflow.exchange(false)) release();
+        model::MidiStep step;
+        std::array<bool,10> muted{};
+        if (output.value >= 0) {
+            pattern_.with_engine([&](MiniAcid& e) {
+                muted = {e.is303Muted(0), e.is303Muted(1), e.isKickMuted(), e.isSnareMuted(),
+                         e.isHatMuted(), e.isOpenHatMuted(), e.isMidTomMuted(), e.isHighTomMuted(),
+                         e.isRimMuted(), e.isClapMuted()};
+            });
+            for (int i = 0; i < 2; ++i) if (muted[i]) bass_off(i);
+            for (int i = 0; i < 8; ++i) if (muted[i+2]) drum_off(i);
+            pollfd probe{output.value, POLLOUT, 0};
+            if (poll(&probe, 1, 0) > 0 && (probe.revents & (POLLERR | POLLHUP | POLLNVAL))) write_failed = true;
+        }
+        while (pattern_.midi.pop(step)) {
+            if (output.value < 0) continue;
+            for (int voice = 0; voice < 2; ++voice) {
+                const int note = muted[voice] ? -1 : step.note[voice];
+                const bool legato = step.slide[voice] && note >= 0 && sounding[voice] >= 0;
+                if (legato && sounding[voice] == note) continue;
+                if (!legato) bass_off(voice);
+                if (note >= 0) send(0x90, settings.send[voice], note, step.accent[voice] ? 115 : 85);
+                if (legato) bass_off(voice);
+                sounding[voice] = note;
+            }
+            for (int lane = 0; lane < 8; ++lane) {
+                drum_off(lane);
+                if (!(step.drums & (1u << lane)) || muted[lane + 2]) continue;
+                const auto& route = settings.drums[lane];
+                send(0x90, route.send ? route.send : settings.send[2], route.send_note,
+                     step.drum_accent ? 115 : 85);
+                drum_sounding |= 1u << lane;
+            }
+        }
+        for (int voice = 0; voice < 2; ++voice)
+            for (size_t i = 0; i < std::size(model::synth_cc); ++i)
+                if (controls[voice][i])
+                    send(0xb0, settings.send[voice], model::synth_cc[i], *controls[voice][i]);
+        if (write_failed) {
+            release();
+            if (output.value >= 0) {
+                for (int channel = 1; channel <= 16; ++channel) send(0xb0, channel, 123, 0);
+            }
+            output.close();
+            write_failed = false;
+        }
+        if (encoder.value >= 0 && now >= encoder_wake) {
+            model::SynthControls before{}, after{};
+            if (!poll_encoder(encoder.value, pattern_, seeded, counters, colors, before, after)) {
+                seeded = false;
+                encoder.close();
+            }
+            publish_controls(before, after);
+            encoder_wake = now + 35ms;
+        }
+        state.input = input.value >= 0;
+        state.output = output.value >= 0;
+        state.encoder = encoder.value >= 0;
+        {
+            std::lock_guard lock(mutex_);
+            status_ = state;
+        }
+        std::this_thread::sleep_for(5ms);
+    }
+    release();
+    disconnect();
+}
+#else
+void ExternalIo::run() {}
+#endif
+}

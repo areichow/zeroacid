@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+if [[ $# != 1 ]]; then
+    echo 'Usage: bash tests/compare-rates.sh /path/to/miniacid-checkout' >&2
+    exit 2
+fi
+
+repo="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+revision=d6b8ab50c5b78802f62da29bd166fbd70e83a5a3
+scratch="$(mktemp -d)"
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/upstream"
+git -C "$1" archive "$revision" src/dsp src/miniacid_config.h scenes.cpp scenes.h \
+    json_evented.cpp json_evented.h scene_storage.h | tar -x -C "$scratch/upstream"
+
+compile() {
+    local source="$1" target="$2"
+    "${CXX:-c++}" -std=c++17 -O2 -I"$source" -I"$source/src/dsp" "$repo/tests/rate_probe.cpp" \
+        "$source"/src/dsp/*.cpp "$source"/{scenes,json_evented}.cpp -o "$target"
+}
+
+compile "$scratch/upstream" "$scratch/reference"
+compile "$repo/third_party/miniacid" "$scratch/candidate"
+"$scratch/reference" --fixture "$scratch/fixed.adv"
+"$scratch/reference" "$scratch/fixed.adv" > "$scratch/reference.txt"
+"$scratch/candidate" "$scratch/fixed.adv" > "$scratch/candidate.txt"
+python3 - "$scratch/reference.txt" "$scratch/candidate.txt" <<'PY'
+import sys
+
+def read_metrics(path):
+    with open(path) as data:
+        return {key: float(value) for key, value in map(str.split, data)}
+
+reference, candidate = map(read_metrics, sys.argv[1:])
+tolerances = {
+    "loop_s": 0.0003,
+    "automation_first_s": 0.012,
+    "automation_peak_s": 0.012,
+    "automation_peak_hz": 1.0,
+    "scene_rms": 0.12 * reference["scene_rms"],
+    "kick_s": 0.002,
+    "pitch_hz": 0.5,
+    "slide_s": 0.004,
+    "echo_s": 0.0001,
+    "reflection_s": 0.0001,
+}
+
+print(f"{'metric':<22} {'upstream 22050':>16} {'ZeroAcid 44100':>16}")
+for metric, tolerance in tolerances.items():
+    before, after = reference[metric], candidate[metric]
+    print(f"{metric:<22} {before:>16.6f} {after:>16.6f}")
+    assert before >= 0 and after >= 0 and abs(before - after) <= tolerance, metric
+assert candidate["loop_s"] == 2.0
+assert abs(candidate["pitch_hz"] - 220) < 0.5
+PY
