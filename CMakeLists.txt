@@ -414,6 +414,11 @@ add_library(miniacid_engine STATIC
     "${MINIACID_SOURCE_DIR}/scenes.cpp"
 )
 target_link_libraries(miniacid_engine PUBLIC schwung_6w6 schwung_8w8 schwung_9w9)
+if(NOT USE_DESKTOP)
+    foreach(target schwung_6w6 schwung_8w8 schwung_9w9)
+        target_include_directories(${target} SYSTEM BEFORE PRIVATE ${CM0_MULTIARCH_INCLUDE_DIRS})
+    endforeach()
+endif()
 if(USE_DESKTOP)
     target_compile_definitions(miniacid_engine PUBLIC ZEROACID_W9_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-9w9")
 endif()
