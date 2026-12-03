@@ -35,5 +35,6 @@ Copyright: Aaron Reichow
 License: CC0-1.0
  The AJR 909 samples were created by Aaron Reichow and dedicated under
  CC0 1.0 Universal. The installed WAVs are resampled from the supplied 192 kHz
- recordings; see the installed 9w9/samples/README.md and AJR-909-LICENSE.md.
+ recordings; see /usr/share/zeroacid/9w9/samples/README.md and
+ /usr/share/zeroacid/9w9/samples/AJR-909-LICENSE.md.
  Full legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode.en

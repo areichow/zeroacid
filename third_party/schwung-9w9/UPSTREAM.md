@@ -11,7 +11,8 @@ the engine and required headers. The host plugin and UI are not included. See
 
 The upstream hi-hat, ride and crash WAVs have been replaced with original CC0
 recordings by Aaron Reichow. See `samples/README.md` and
-`samples/AJR-909-LICENSE.md` for source, conversion and licensing. The
+`samples/AJR-909-LICENSE.md` for source, conversion and licensing. Installed
+copies are under `/usr/share/zeroacid/9w9/samples/`. The
 sampled-metal signal path is upstream 9W9; its sampled sound intentionally
 changes with these replacement recordings. The native reference and adapter
 parity test feed both implementations the same replacement samples.
