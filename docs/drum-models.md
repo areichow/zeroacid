@@ -178,3 +178,33 @@ override the parent directory at startup for tests. See
 [provenance](../third_party/schwung-9w9/UPSTREAM.md) for unresolved sample
 redistribution rights. Run `bash tests/compare-schwung-9w9.sh .local/schwung-9W9`
 for a dry comparison and `bash tests/check-schwung-9w9-mutes.sh` for mutes.
+
+## Six-kit comparison reel
+
+Run `bash tests/render-w-reel.sh /tmp/zeroacid-reel` to create a mono
+44.1 kHz WAV and timestamp list. Both passes use the same two-bar pattern;
+the second adds fast hats, accents and kick retriggers. All kits use the
+same default master settings, drum volume 1.0, and no fixed adapter gain.
+The 606/808 retain the original bus behavior; the other kits use the later
+bus knee described above. The file has 0.35 seconds of silence between takes.
+
+| Start | Kit | Pass |
+|---:|---|---|
+| 0:00.000 | 606 | groove |
+| 0:04.850 | 6W6 | groove |
+| 0:09.700 | 808 | groove |
+| 0:14.550 | 8W8 | groove |
+| 0:19.400 | 909 | groove |
+| 0:24.250 | 9W9 | groove |
+| 0:29.100 | 606 | fast |
+| 0:33.950 | 6W6 | fast |
+| 0:38.800 | 808 | fast |
+| 0:43.650 | 8W8 | fast |
+| 0:48.500 | 909 | fast |
+| 0:53.350 | 9W9 | fast |
+
+On the Zero, go from 303A Params to Drums with **Fn+M** four times,
+then open Drum Settings with **Alt+M** and focus KIT with **Fn+C** five
+times. From 606, use **Fn+F** three times for 6W6, three more for 808,
+**Fn+X** twice for 8W8, **Fn+F** three times for 909, and **Fn+X** twice
+for 9W9. Start and stop playback with **Space**.

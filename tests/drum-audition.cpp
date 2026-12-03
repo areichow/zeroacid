@@ -25,11 +25,19 @@ int main(int argc, char** argv) {
                 for (int step = 0; step < 32; ++step) {
                     const int pos = step % 16;
                     const bool strong = pos % 4 == 0;
-                    if (fill) {
+                    if (fill && kit == "CR-78") {
                         if (pos % 4 == 0) engine.triggerExternalDrum(6, strong);
                         if (pos % 4 == 1) engine.triggerExternalDrum(4, false);
                         if (pos % 4 == 2) engine.triggerExternalDrum(5, pos == 14);
                         if (pos % 4 == 3) engine.triggerExternalDrum(7, false);
+                    } else if (fill) {
+                        if (pos == 0 || pos == 3 || pos == 7 || pos == 10)
+                            engine.triggerExternalDrum(0, strong);
+                        if (pos == 4 || pos == 12) engine.triggerExternalDrum(1, true);
+                        engine.triggerExternalDrum(pos == 6 || pos == 14 ? 3 : 2, strong);
+                        if (pos == 12) engine.triggerExternalDrum(7, true);
+                        if (pos == 13 || pos == 15) engine.triggerExternalDrum(pos == 13 ? 4 : 5, false);
+                        if (pos == 3) engine.triggerExternalDrum(6, false);
                     } else {
                         if (pos == 0 || pos == 7 || pos == 10) engine.triggerExternalDrum(0, strong);
                         if (pos == 4 || pos == 12) engine.triggerExternalDrum(1, strong);
@@ -39,12 +47,20 @@ int main(int argc, char** argv) {
                         if (pos == 3) engine.triggerExternalDrum(6, false);
                     }
                     const int start = step * 44100 / 8;
-                    engine.generateAudioBuffer(pcm.data() + start, (step + 1) * 44100 / 8 - start);
+                    const int end = (step + 1) * 44100 / 8;
+                    if (fill && kit != "CR-78" && (pos == 3 || pos == 11)) {
+                        const int middle = (start + end) / 2;
+                        engine.generateAudioBuffer(pcm.data() + start, middle - start);
+                        engine.triggerExternalDrum(0, true);
+                        engine.generateAudioBuffer(pcm.data() + middle, end - middle);
+                    } else {
+                        engine.generateAudioBuffer(pcm.data() + start, end - start);
+                    }
                 }
                 engine.generateAudioBuffer(pcm.data() + 176400, 22050);
             }
             const auto name = folder + "/" + kit + "-" +
-                (lane < 0 ? (fill ? "fill" : "groove") : std::to_string(lane) + (accent ? "-a" : "-n")) + ".pcm";
+                (lane < 0 ? (fill ? (kit == "CR-78" ? "fill" : "busy") : "groove") : std::to_string(lane) + (accent ? "-a" : "-n")) + ".pcm";
             FILE* file = std::fopen(name.c_str(), "wb");
             if (!file) std::exit(3);
             const auto count = std::fwrite(pcm.data(), sizeof(int16_t), pcm.size(), file);
@@ -55,6 +71,6 @@ int main(int argc, char** argv) {
             render(lane, true, false);
         }
         render(-1, false, false);
-        if (kit == "CR-78") render(-1, false, true);
+        render(-1, false, true);
     }
 }
