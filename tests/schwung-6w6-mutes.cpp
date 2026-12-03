@@ -20,4 +20,15 @@ int main() {
         }
     }
     assert(audibleHat);
+    // An unrelated mute must not interrupt the upstream hat choke ramp.
+    decltype(actual) changed(44100), reference(44100);
+    bool otherMute[8]{};
+    for (int frame = 0; frame < 4000; ++frame) {
+        if (frame == 0) { changed.triggerOpenHat(true); reference.triggerOpenHat(true); }
+        if (frame == 500) { changed.triggerHat(false); reference.triggerHat(false); }
+        otherMute[1] = frame >= 510;
+        const float a = changed.renderFrame(otherMute);
+        const float b = reference.renderFrame(none);
+        assert(a == b);
+    }
 }

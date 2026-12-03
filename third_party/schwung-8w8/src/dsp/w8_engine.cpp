@@ -438,6 +438,7 @@ void w8_silence(w8_engine_t *e)
 
 void w8_set_mutes(w8_engine_t *e, unsigned mask)
 {
+    const unsigned previous_mutes = e->mutes;
     e->mutes = mask & ((1u << W8_NUM_VOICES) - 1u);
     for(int v = 0; v < W8_NUM_VOICES; ++v)
     {
@@ -449,7 +450,7 @@ void w8_set_mutes(w8_engine_t *e, unsigned mask)
             if(e->rt[v].choke_gain > 0.0f && e->rt[v].choke_step == 0.0f)
                 e->rt[v].choke_step = -1.0f / (kChokeSeconds * e->sample_rate);
         }
-        else if(e->rt[v].choke_step < 0.0f)
+        else if((previous_mutes & (1u << v)) && e->rt[v].choke_step < 0.0f)
         {
             /* Unmuted mid-fade: stop fading, but do not resurrect the tail —
              * the lane comes back on its next hit. */
