@@ -1159,11 +1159,22 @@ std::unique_ptr<MultiPageHelpDialog> DrumSequencerPage::getHelpDialog() {
 }
 
 int DrumSequencerPage::getHelpFrameCount() const {
-  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : (engine_.is6W6() ? 2 : (engine_.is8W8() ? 1 : 0)));
+  return (activePageIndex() == 0 ? 2 : 1) + (engine_.isCR78() ? 1 : (engine_.is6W6() ? 2 : (engine_.is8W8() || engine_.is9W9() ? 1 : 0)));
 }
 
 void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) const {
   if (bounds.w <= 0 || bounds.h <= 0) return;
+  if (engine_.is9W9() && frameIndex == getHelpFrameCount() - 1) {
+    const int line = gfx.fontHeight() + 2;
+    gfx.setTextColor(COLOR_DRUM);
+    gfx.drawText(bounds.x + 2, bounds.y + 3, "9W9 by A Thousand Details -");
+    gfx.setTextColor(COLOR_TEXT);
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + line, "https://github.com/athousanddetails/");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 2 * line, "schwung-9W9");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 4 * line, "Modified ZeroAcid port;");
+    gfx.drawText(bounds.x + 2, bounds.y + 3 + 5 * line, "not endorsed by A Thousand Details.");
+    return;
+  }
   if (engine_.is8W8() && frameIndex == getHelpFrameCount() - 1) {
     const int line = gfx.fontHeight() + 2;
     gfx.setTextColor(COLOR_DRUM);

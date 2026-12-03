@@ -1,3 +1,4 @@
+/* Modified for the ZeroAcid port; see UPSTREAM.md and NOTICE. */
 /* Copyright (C) 2026 A Thousand Details. GPL-3.0 with additional terms: see NOTICE. */
 /*
  * 9w9_engine.h — 9W9 drum engine.
@@ -133,6 +134,7 @@ typedef struct {
 
 typedef struct {
     float sample_rate;
+    uint32_t za_mutes, za_active; /* ZeroAcid per-lane gate state */
 
     /* Circuit-informed BD/SD/tom models (9w9_circuit.h). */
     w9_bt_t         bt[W9_NUM_INSTRUMENTS];
@@ -163,6 +165,9 @@ typedef struct {
  * case the samplers stay silent (engine still runs). */
 void w9_engine_init(w9_engine_t *e, float sample_rate, const char *module_dir);
 void w9_engine_free(w9_engine_t *e);
+/* ZeroAcid port: per-trigger mute gates and allocation-free tail discard. */
+void w9_engine_set_mutes(w9_engine_t *e, uint32_t mask);
+void w9_engine_silence(w9_engine_t *e);
 
 /* velocity 0..127; scales the voice, reaching the Accent gain at 127. */
 void w9_engine_trigger(w9_engine_t *e, w9_trigger_t which, int velocity);

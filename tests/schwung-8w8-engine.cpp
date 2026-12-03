@@ -23,7 +23,7 @@ static std::array<int16_t, 4096> hit(int lane, int velocity) {
 int main() {
     MiniAcid engine(44100, nullptr);
     const auto kits = engine.getAvailableDrumEngines();
-    assert(kits.size() == 7 && kits[6] == "8W8");
+    assert(kits.size() == 8 && kits[6] == "8W8");
     for (int lane = 0; lane < 8; ++lane) {
         const auto quiet = hit(lane, 48), loud = hit(lane, 127);
         assert(std::memcmp(quiet.data(), loud.data(), sizeof quiet) != 0);

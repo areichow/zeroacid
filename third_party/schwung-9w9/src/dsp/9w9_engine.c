@@ -1,3 +1,4 @@
+/* Modified for the ZeroAcid port; see UPSTREAM.md and NOTICE. */
 /* Copyright (C) 2026 A Thousand Details. GPL-3.0 with additional terms: see NOTICE. */
 /*
  * 9w9_engine.c — 9W9 drum voices, sample playback, sends and master bus.
@@ -106,6 +107,7 @@ void w9_engine_init(w9_engine_t *e, const float _sr, const char *_module_dir)
 {
     memset(e, 0, sizeof(*e));
     e->sample_rate = _sr;
+    e->za_active = (1u << W9_NUM_TRIGGERS) - 1u;
     wa_noise_init(&e->noise, 0xC0FFEEu);
 
     for(int i=0; i<W9_NUM_INSTRUMENTS; ++i)
@@ -297,8 +299,24 @@ void w9_engine_free(w9_engine_t *e)
 /* Triggering                                                             */
 /* ===================================================================== */
 
+void w9_engine_set_mutes(w9_engine_t *e, uint32_t mask)
+{
+    e->za_mutes = mask & ((1u << W9_NUM_TRIGGERS) - 1u);
+    e->za_active &= ~e->za_mutes;
+}
+
+void w9_engine_silence(w9_engine_t *e)
+{
+    e->za_active = 0;
+    e->za_mutes = 0;
+}
+
 void w9_engine_trigger(w9_engine_t *e, const w9_trigger_t _which, const int _velocity)
 {
+    if ((int)_which < 0 || _which >= W9_NUM_TRIGGERS || _velocity <= 0) return;
+    if (e->za_mutes & (1u << _which)) return;
+    e->za_active |= 1u << _which;
+
 
     /* How loud this hit is, from its velocity.
      *
@@ -629,23 +647,27 @@ void w9_engine_render(w9_engine_t *e, float *out, const int frames)
                 v = w9_tom909_render(&e->tom909[i - W9_LT], &e->bt[i], noise);
             else
                 v = w9_bt_render(&e->bt[i], noise);
+            if (!(e->za_active & (1u << i))) v = 0.f;
             mix += v;
             rbus += v * e->send_rev[i];
             dbus += v * e->send_dly[i];
         }
         {
-            const float v = w9_rim909_render(&e->rim909, noise);
+            float v = w9_rim909_render(&e->rim909, noise);
+            if (!(e->za_active & (1u << W9_RS))) v = 0.f;
             mix += v; rbus += v * e->send_rev[W9_RS]; dbus += v * e->send_dly[W9_RS];
         }
         {
-            const float v = w9_clap909_render(&e->clap909, noise);
+            float v = w9_clap909_render(&e->clap909, noise);
+            if (!(e->za_active & (1u << W9_HC))) v = 0.f;
             mix += v; rbus += v * e->send_rev[W9_HC]; dbus += v * e->send_dly[W9_HC];
         }
         {
             static const int strig[W9_NUM_SAMPLERS] = { W9_OHH, W9_RC, W9_CR, W9_CHH };
             for(int i=0; i<W9_NUM_SAMPLERS; ++i)
             {
-                const float v = render_sampler(&e->sampler[i]);
+                float v = render_sampler(&e->sampler[i]);
+                if (!(e->za_active & (1u << strig[i]))) v = 0.f;
                 mix += v;
                 rbus += v * e->send_rev[strig[i]];
                 dbus += v * e->send_dly[strig[i]];

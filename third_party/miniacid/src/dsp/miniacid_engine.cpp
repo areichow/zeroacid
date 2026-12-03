@@ -20,7 +20,7 @@ constexpr int kDrumMidTomVoice = 4;
 constexpr int kDrumHighTomVoice = 5;
 constexpr int kDrumRimVoice = 6;
 constexpr int kDrumClapVoice = 7;
-const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8"};
+const char* const kDrumEngineOptions[] = {"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8", "9W9"};
 constexpr int kDrumEngineOptionCount = sizeof(kDrumEngineOptions) / sizeof(*kDrumEngineOptions);
 
 SynthPattern makeEmptySynthPattern() {
@@ -241,6 +241,7 @@ float TempoDelay::process(float input) {
 MiniAcid::MiniAcid(float sampleRate, SceneStorage* sceneStorage)
   : schwung606_(sampleRate > 0.f ? sampleRate : 44100.f),
     schwung808_(sampleRate > 0.f ? sampleRate : 44100.f),
+    schwung909_(sampleRate > 0.f ? sampleRate : 44100.f),
     voice303(sampleRate),
     voice3032(sampleRate),
     sampleRateValue(sampleRate),
@@ -739,7 +740,8 @@ std::vector<std::string> MiniAcid::getAvailableDrumEngines() const {
 
 void MiniAcid::setDrumEngine(const std::string& engineName) {
   const std::string name = toLowerCopy(engineName);
-  if (name == "8w8") selectDrumEngine(6);
+  if (name == "9w9") selectDrumEngine(7);
+  else if (name == "8w8") selectDrumEngine(6);
   else if (name == "6w6") selectDrumEngine(5);
   else if (name == "cr-78") selectDrumEngine(4);
   else if (name == "808 early") selectDrumEngine(3);
@@ -760,6 +762,9 @@ void MiniAcid::selectDrumEngine(int index) {
 void MiniAcid::destroyDrumEngine() {
   if (!drums) return;
   switch (drum_engine_type_) {
+    case DrumEngineType::SW909:
+      schwung909_.reset();
+      break;
     case DrumEngineType::SW808:
       schwung808_.reset();
       break;
@@ -792,6 +797,10 @@ void MiniAcid::createDrumEngine(DrumEngineType type) {
   destroyDrumEngine();
   drum_engine_type_ = type;
   switch (type) {
+    case DrumEngineType::SW909:
+      schwung909_.reset();
+      drums = &schwung909_;
+      break;
     case DrumEngineType::SW808:
       schwung808_.reset();
       drums = &schwung808_;

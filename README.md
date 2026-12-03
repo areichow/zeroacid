@@ -66,10 +66,10 @@ Set `ZEROACID_DRAW_TIMING=1` to log mean and p95 canvas draw times while playing
 
 - On **303A Params**, from **saw**, press **T** three times for **juno**. Press **T** again for **analog** and once more for **pwm**. **Shift+T** steps back. Press **Fn+M** twice for **303B Params** and choose a different oscillator there.
 - From the default knob focus on a 303 Params page, press **Fn+C** five times to focus **FLT**. From **lp**, press **Fn+F** three times to select **AJR LP**. The other voice keeps its own filter. On desktop use Right and Up for those Fn arrows.
-- From **303A Params**, press **Fn+M** four times to reach drums, then **Alt+M** for the drum settings. From the initial setting, press **Fn+C** five times to focus **KIT** and **Fn+X** four times to wrap from 808 through 8W8, 6W6 and CR-78 to 808 Early. **808 Early** preserves the seven revision-10 808 voices and the earlier clap.
+- From **303A Params**, press **Fn+M** four times to reach drums, then **Alt+M** for the drum settings. From the initial setting, press **Fn+C** five times to focus **KIT** and **Fn+X** five times to wrap from 808 through 9W9, 8W8, 6W6 and CR-78 to 808 Early. **808 Early** preserves the seven revision-10 808 voices and the earlier clap.
 - Use **Ctrl+S** to keep the sound choices. Oscillator, filter, and kit lanes on the automation pages include the new choices. An older scene with no stored filter selector defaults to LP.
 
-From the built-in scene, isolate the filter with **2, 3, 4, 5, 6, 7, 8, 9, 0**. Start playback, focus FLT, then use **Fn+F** three times for AJR LP and **Fn+X** three times to return to LP. For the clap A/B, leave only **CP** unmuted and switch between 808 and 808 Early on **KIT** with four **Fn+X** or three **Fn+F** presses.
+From the built-in scene, isolate the filter with **2, 3, 4, 5, 6, 7, 8, 9, 0**. Start playback, focus FLT, then use **Fn+F** three times for AJR LP and **Fn+X** three times to return to LP. For the clap A/B, leave only **CP** unmuted and switch between 808 and 808 Early on **KIT** with five **Fn+X** or three **Fn+F** presses.
 
 Run the AJR scene and editor regressions and regenerate the labeled audition from a clean checkout with a C++17 compiler and Python 3.
 
@@ -157,14 +157,14 @@ checks, and the Grove encoder assignments.
 
 ## Drum models
 
-The drum selector includes 808, 909, 606, 808 Early, CR-78, 6W6, and 8W8. See the
+The drum selector includes 808, 909, 606, 808 Early, CR-78, 6W6, 8W8, and 9W9. See the
 [drum audition guide](docs/drum-models.md) for the CR-78 lanes, tuning
 notes, and the keyboard sequence for comparing kits.
 
 
 The combined executable includes GPL-3.0-only code and is distributed under
 GPL-3.0-only, with the additional attribution and modified-port terms in
-[the 6W6 notice](third_party/schwung-6w6/NOTICE) and [the 8W8 notice](third_party/schwung-8w8/NOTICE). Other components retain
+[the 6W6 notice](third_party/schwung-6w6/NOTICE) and [the 8W8 notice](third_party/schwung-8w8/NOTICE), and [the 9W9 notice](third_party/schwung-9w9/NOTICE). Other components retain
 their own licenses.
 
 6W6 by A Thousand Details - https://github.com/athousanddetails/schwung-6W6
@@ -176,3 +176,9 @@ Details.
 
 ZeroAcid's 8W8 integration is a modified port and is not endorsed by A Thousand
 Details.
+
+9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
+
+ZeroAcid's 9W9 integration is a modified port and is not endorsed by A Thousand
+Details. See [9W9 provenance](third_party/schwung-9w9/UPSTREAM.md) for the
+unresolved sample redistribution status.

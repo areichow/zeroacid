@@ -5,6 +5,8 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
+export ZEROACID_9W9_ASSETS="$root/third_party/schwung-9w9"
+"${CC:-cc}" -std=c11 -O2 -I"$root/third_party/schwung-9w9/src/dsp" -c "$root/third_party/schwung-9w9/src/dsp/9w9_engine.c" -o "$scratch/w9.o"
 for revision in 3784740 d14fa9c; do
   mkdir -p "$scratch/$revision/source" "$scratch/$revision/dry" "$scratch/$revision/master"
   git -C "$root" archive "$revision" third_party/miniacid | tar -x -C "$scratch/$revision/source"
@@ -12,9 +14,9 @@ done
 mkdir -p "$scratch/current/dry" "$scratch/current/master"
 render() {
   local source="$1" output="$2" flags="$3"
-  "${CXX:-c++}" -std=c++17 -O2 -I"$root/third_party/schwung-8w8/src/dsp" -I"$root/third_party/schwung-6w6/src/dsp" -I"$root/third_party/schwung-6w6/src/vendor/606" $flags -I"$source" -I"$source/src/dsp" \
+  "${CXX:-c++}" -std=c++17 -O2 -I"$root/third_party/schwung-9w9/src/dsp" -I"$root/third_party/schwung-8w8/src/dsp" -I"$root/third_party/schwung-6w6/src/dsp" -I"$root/third_party/schwung-6w6/src/vendor/606" $flags -I"$source" -I"$source/src/dsp" \
     "$root/tests/drum-audition.cpp" "$source"/src/dsp/*.cpp \
-    "$source"/{scenes,json_evented}.cpp "$root/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" "$root/third_party/schwung-8w8/src/dsp/w8_engine.cpp" -o "$scratch/audition"
+    "$source"/{scenes,json_evented}.cpp "$root/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" "$root/third_party/schwung-8w8/src/dsp/w8_engine.cpp" "$scratch/w9.o" -o "$scratch/audition"
   "$scratch/audition" "$output"
 }
 for revision in 3784740 d14fa9c current; do

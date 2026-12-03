@@ -45,15 +45,15 @@ int main() {
         engine.adjust303StepNote(1, step, 7 - step % 7);
     }
     auto* lane = engine.editAutomationLaneDrum(DrumAutomationParamId::DrumEngine);
-    const char* labels[]{"808","909","606","808 Early","CR-78","6W6","8W8"};
-    lane->setOptions(labels, 7);
+    const char* labels[]{"808","909","606","808 Early","CR-78","6W6","8W8","9W9"};
+    lane->setOptions(labels, 8);
     assert(lane->ensureCapacity(16));
     lane->enabled = true;
-    for (int i = 0; i < 16; ++i) lane->nodes()[i] = {static_cast<uint8_t>(i), static_cast<uint8_t>(i % 7)};
+    for (int i = 0; i < 16; ++i) lane->nodes()[i] = {static_cast<uint8_t>(i), static_cast<uint8_t>(i % 8)};
     lane->nodeCount = 16;
     engine.start();
     std::array<int16_t,256> pcm;
-    std::array<bool,7> kits{};
+    std::array<bool,8> kits{};
     int peak = 0, clipped = 0, maxJump = 0, previous = 0;
     const auto start = std::chrono::steady_clock::now();
     for (int block = 0; block < 2000; ++block) {

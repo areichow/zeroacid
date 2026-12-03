@@ -1,8 +1,8 @@
 # Drum models and audition
 
 ZeroAcid synthesizes all drum voices at the engine rate of 44,100 Hz.
-The drum samples are private development references and are absent from
-the app and its package. Kit selection preserves drum steps, shared
+Private drum reference recordings are absent from the app and package.
+9W9 uses its upstream hi-hat, ride and crash samples. Kit selection preserves drum steps, shared
 accents, mutes, effects and MIDI channel/note assignments.
 
 ## Keyboard audition
@@ -10,9 +10,9 @@ accents, mutes, effects and MIDI channel/note assignments.
 Load a beat and press **Space**. From 303A Params, press **Fn+M** four
 times to reach Drums, then **Alt+M** for Drum Settings. On a fresh visit,
 press **Fn+C** five times to focus **KIT**. **Fn+F** and **Fn+X** step
-forward and backward through **808, 909, 606, 808 Early, CR-78, 6W6, 8W8**.
+forward and backward through **808, 909, 606, 808 Early, CR-78, 6W6, 8W8, 9W9**.
 
-Starting on 606, five **Fn+F** presses land on 808, then one more lands
+Starting on 606, six **Fn+F** presses land on 808, then one more lands
 on 909. Another three **Fn+F** presses from 909 land on CR-78. The
 intermediate stops are the saved kit order. **Alt+L** returns to the drum
 grid. Use **Fn+Z/C** left and right, **Fn+F/X** up and down, and **Enter**
@@ -155,3 +155,26 @@ core runs before the ZeroAcid effects and bus mixer without adapter gain.
 
 Run `bash tests/compare-schwung-8w8.sh .local/schwung-8W8` for the dry
 comparison and `bash tests/check-schwung-8w8-mutes.sh` for mute behavior.
+
+## 9W9 integration
+
+9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
+
+ZeroAcid uses a modified port of the pinned upstream core, not the original
+product, and is not endorsed by A Thousand Details. The mapped voices are
+kick, snare, closed hat, open hat, mid tom, high tom, rim and clap. Upstream
+low tom, ride and crash are not reachable through the eight-lane sequencer or
+its MIDI assignments. The hats play the upstream sampled-metal files. Ordinary
+and accented sequencer velocities are 100 and 127; incoming MIDI retains its
+velocity. The factory core runs before ZeroAcid effects with no adapter gain.
+On the development desktop the core state occupies 383,704 bytes and decoded
+samples occupy another 442,196 bytes, excluding allocator overhead; this is
+not a physical Zero measurement.
+
+The three upstream samples are loaded at startup from the installed
+`/usr/share/zeroacid/9w9/samples` directory, independent of working directory.
+The development build uses its source checkout; `ZEROACID_9W9_ASSETS` can
+override the parent directory at startup for tests. See
+[provenance](../third_party/schwung-9w9/UPSTREAM.md) for unresolved sample
+redistribution rights. Run `bash tests/compare-schwung-9w9.sh .local/schwung-9W9`
+for a dry comparison and `bash tests/check-schwung-9w9-mutes.sh` for mutes.

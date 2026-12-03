@@ -4,7 +4,8 @@
 
 Pinned commit: `a9e030d9bad46e3e53aafce92c7104b8e7bba47f`.
 This is a port for ZeroAcid, not the original product, and is not endorsed by
-A Thousand Details. The imported C11 core is unmodified. `src/dsp/` contains
+A Thousand Details. The C11 core is modified to add per-trigger mute gates and an
+allocation-free silence operation while continuing to advance shared state. `src/dsp/` contains
 the engine and required headers; `samples/` contains the three upstream WAVs.
 The host plugin and UI are not included. See `LICENSE` and `NOTICE`.
 

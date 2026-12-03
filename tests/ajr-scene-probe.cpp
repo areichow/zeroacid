@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
     SceneSession initial;
     MiniAcid engine(SAMPLE_RATE, &initial);
     engine.init();
-    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8"}));
+    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8", "9W9"}));
     assert(engine.parameter303(T::Oscillator).optionCount() == 6);
     assert(engine.parameter303(T::FilterType).optionCount() == 4);
     engine.set303Parameter(T::FilterType, 3, 0);
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     assert(option(engine, T::FilterType, 0) == 2);
     assert(engine.currentDrumEngineName() == "808");
     const auto* legacyKit = engine.automationLaneDrum(D::DrumEngine);
-    assert(legacyKit->optionCount == 7);
+    assert(legacyKit->optionCount == 8);
     assert(legacyKit->evaluate(0) == 0 && legacyKit->evaluate(4) == 1);
     assert(legacyKit->evaluate(8) == 2 && legacyKit->evaluate(15) == 2);
 
@@ -322,4 +322,22 @@ int main(int argc, char** argv) {
     assert(eightEngine.is8W8());
     const auto eightPlayed = played_kits(eightEngine);
     for (int i = 0; i < 16; ++i) assert(eightPlayed[i] == (i < 8 ? "8W8" : "6W6"));
+    eightEngine.stop();
+    auto* all = eightEngine.editAutomationLaneDrum(D::DrumEngine);
+    const char* allLabels[] = {"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8", "9W9"};
+    all->clear();
+    all->setOptions(allLabels, 8);
+    assert(all->ensureCapacity(8));
+    all->nodeCount = 8;
+    for (int i = 0; i < 8; ++i) all->nodes()[i] = {static_cast<uint8_t>(i * 2), static_cast<uint8_t>(i)};
+    all->enabled = true;
+    eightEngine.setDrumEngine("9W9");
+    assert(eightEngine.saveSceneAs("allkits"));
+    assert(eightSession.flush() == SceneSession::Flush::Saved);
+    SceneSession allSession;
+    MiniAcid allEngine(SAMPLE_RATE, &allSession);
+    allEngine.init();
+    assert(allEngine.is9W9());
+    const auto allPlayed = played_kits(allEngine);
+    for (int i = 0; i < 16; ++i) assert(allPlayed[i] == allLabels[i / 2]);
 }

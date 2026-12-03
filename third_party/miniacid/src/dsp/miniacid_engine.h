@@ -13,6 +13,7 @@
 #include "original_drumvoices.h"
 #include "schwung_606.h"
 #include "schwung_808.h"
+#include "schwung_909.h"
 #include "cr78.h"
 #include "tube_distortion.h"
 #include "one_knob_compressor.h"
@@ -161,6 +162,7 @@ public:
   std::vector<std::string> getAvailableDrumEngines() const;
   void setDrumEngine(const std::string& engineName);
   std::string currentDrumEngineName() const;
+  bool is9W9() const { return drum_engine_type_ == DrumEngineType::SW909; }
   bool is8W8() const { return drum_engine_type_ == DrumEngineType::SW808; }
   bool is6W6() const { return drum_engine_type_ == DrumEngineType::SW606; }
   bool isCR78() const { return drum_engine_type_ == DrumEngineType::CR78; }
@@ -225,7 +227,8 @@ private:
     Early808,
     CR78,
     SW606,
-    SW808
+    SW808,
+    SW909
   };
 
   void updateSamplesPerStep();
@@ -264,6 +267,7 @@ private:
 
   Schwung606Voice schwung606_;
   Schwung808Voice schwung808_;
+  Schwung909Voice schwung909_;
   TB303Voice voice303;
   TB303Voice voice3032;
   using DrumStorage = std::aligned_union_t<0, TR808DrumSynthVoice, TR909DrumSynthVoice,
