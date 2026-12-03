@@ -3,6 +3,7 @@
 #pragma once
 #include "mini_drumvoices.h"
 #include "sd606_engine.h"
+#include <cstdio>
 
 class Schwung606Voice final : public DrumSynthVoice {
 public:
@@ -42,6 +43,11 @@ public:
   }
   const Parameter& parameter(DrumParamId) const override { return volume_; }
   void setParameter(DrumParamId, float value) override { volume_.setValue(value); }
+  bool setKitParameter(const char* key, int value) {
+    char text[8];
+    std::snprintf(text, sizeof(text), "%d", value);
+    return engine_ && sd606_set_param(engine_, key, text);
+  }
 private:
   sd606_engine_t* engine_;
   unsigned mask_ = 0;

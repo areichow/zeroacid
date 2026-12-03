@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <map>
+#include <vector>
 #include <type_traits>
 #include <utility>
 #include "json_evented.h"
@@ -128,11 +130,19 @@ enum class DrumAutomationParamId : uint8_t {
   Count
 };
 
+struct KitAutomation {
+  std::string key;
+  AutomationLane lane;
+  int handle = -1;
+};
+
 struct DrumPatternSet {
   static constexpr int kVoices = 8;
   DrumPattern voices[kVoices];
   bool accents[DrumPattern::kSteps]{};
   AutomationLane automation[static_cast<int>(DrumAutomationParamId::Count)];
+
+  std::vector<KitAutomation> kitAutomation;
 
   bool hasAutomationLane(DrumAutomationParamId id) const;
   const AutomationLane* automationLane(DrumAutomationParamId id) const;
@@ -217,6 +227,7 @@ inline int songPatternFromBank(int bankIndex, int patternIndex) {
 }
 
 struct Scene {
+  std::map<std::string, float> kitBase;
   Bank<DrumPatternSet> drumBanks[kBankCount];
   Bank<SynthPattern> synthABanks[kBankCount];
   Bank<SynthPattern> synthBBanks[kBankCount];
@@ -297,6 +308,7 @@ private:
     SynthAutomationOptions,
     SynthAutomationNode,
     State,
+    KitBase,
     SynthPatternIndex,
     SynthBankIndex,
     Mute,
@@ -368,7 +380,8 @@ private:
   bool automationNodeHasY_ = false;
   int automationNodeX_ = 0;
   int automationNodeY_ = 0;
-  int drumAutomationParam_ = -1;
+  DrumPatternSet* drumAutomationPattern();
+  AutomationLane* drumAutomationLane_ = nullptr;
   bool drumAutomationEnabled_ = true;
   bool drumAutomationNodeHasX_ = false;
   bool drumAutomationNodeHasY_ = false;
@@ -598,13 +611,12 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
       if (!writeChar(']')) return false;
       if (!writeLiteral(",\"automation\":[")) return false;
       bool wroteLane = false;
-      for (int a = 0; a < static_cast<int>(DrumAutomationParamId::Count); ++a) {
-        const AutomationLane& lane = bank.patterns[p].automation[a];
-        if (!lane.enabled && lane.nodeCount == 0) continue;
+      auto writeLane = [&](const AutomationLane& lane, int legacyId, const std::string* key) {
+        if (!lane.enabled && lane.nodeCount == 0) return true;
         if (wroteLane && !writeChar(',')) return false;
         wroteLane = true;
         if (!writeLiteral("{\"param\":")) return false;
-        if (!writeInt(a)) return false;
+        if (key ? !writeString(*key) : !writeInt(legacyId)) return false;
         if (!writeLiteral(",\"enabled\":")) return false;
         if (!writeBool(lane.enabled)) return false;
         if (lane.optionCount > 0) {
@@ -627,7 +639,13 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
           if (!writeChar('}')) return false;
         }
         if (!writeChar(']')) return false;
-        if (!writeChar('}')) return false;
+        return writeChar('}');
+      };
+      for (int a = 0; a < static_cast<int>(DrumAutomationParamId::Count); ++a) {
+        if (!writeLane(bank.patterns[p].automation[a], a, nullptr)) return false;
+      }
+      for (const auto& entry : bank.patterns[p].kitAutomation) {
+        if (!writeLane(entry.lane, 0, &entry.key)) return false;
       }
       if (!writeChar(']')) return false;
       if (!writeChar('}')) return false;
@@ -739,6 +757,16 @@ bool SceneManager::writeSceneJson(TWriter&& writer) const {
   if (!writeChar(']')) return false;
   if (!writeChar('}')) return false;
 
+  if (!scene_.kitBase.empty()) {
+    if (!writeLiteral(",\"kitBase\":{")) return false;
+    bool first = true;
+    for (const auto& entry : scene_.kitBase) {
+      if (!first && !writeChar(',')) return false;
+      first = false;
+      if (!writeString(entry.first) || !writeChar(':') || !writeFloat(entry.second)) return false;
+    }
+    if (!writeChar('}')) return false;
+  }
   if (!writeLiteral(",\"state\":{")) return false;
   if (!writeLiteral("\"drumPatternIndex\":")) return false;
   if (!writeInt(drumPatternIndex_)) return false;

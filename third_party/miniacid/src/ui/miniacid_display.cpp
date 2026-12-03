@@ -567,7 +567,7 @@ std::string MiniAcidDisplay::hotkeyContext() const {
   const int subpage = multi ? multi->activePageIndex() : 0;
   if (page_index_ == 0 || page_index_ == 2) return "params";
   if (page_index_ == 1 || page_index_ == 3) return subpage ? "automation" : "bass";
-  if (page_index_ == 4) return subpage == 0 ? "drums" : subpage == 1 ? "drum_settings" : "automation";
+  if (page_index_ == 4) return page.inputContext() ? page.inputContext() : "drums";
   if (page_index_ == 5) return "song";
   return "global";
 }

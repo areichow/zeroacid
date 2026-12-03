@@ -296,6 +296,9 @@ MiniAcid::MiniAcid(float sampleRate, SceneStorage* sceneStorage)
 
 void MiniAcid::init() {
 
+  kitBase_.resize(kitParameters().size());
+  kitLive_.assign(kitParameters().size(), -1.f);
+  kitAutomated_.assign(kitParameters().size(), false);
   params[static_cast<int>(MiniAcidParamId::MainVolume)] = Parameter("vol", "", 0.0f, 1.0f, 0.8f, 1.0f / 128);
   params[static_cast<int>(MiniAcidParamId::DrumEngine)] =
     Parameter("eng", "", kDrumEngineOptions, kDrumEngineOptionCount, 0);
@@ -405,6 +408,8 @@ void MiniAcid::stop() {
   samplesIntoStep = 0;
   if (!externalHeld_[0]) voice303.release();
   if (!externalHeld_[1]) voice3032.release();
+  selectDrumEngine(baseKitIndex_);
+  restoreKitBase();
   drums->reset();
   if (songMode_) {
     sceneManager_.setSongPosition(clampSongPosition(songPlayheadPosition_));
@@ -748,6 +753,7 @@ void MiniAcid::setDrumEngine(const std::string& engineName) {
   else if (name.find("909") != std::string::npos) selectDrumEngine(1);
   else if (name.find("606") != std::string::npos) selectDrumEngine(2);
   else if (name.find("808") != std::string::npos) selectDrumEngine(0);
+  baseKitIndex_ = drumKitIndex();
 }
 
 void MiniAcid::selectDrumEngine(int index) {
@@ -755,8 +761,72 @@ void MiniAcid::selectDrumEngine(int index) {
   if (static_cast<int>(drum_engine_type_) != index) {
     createDrumEngine(static_cast<DrumEngineType>(index));
     drumEngineName_ = kDrumEngineOptions[index];
+    restoreKitBase();
   }
   params[static_cast<int>(MiniAcidParamId::DrumEngine)].setValue(static_cast<float>(index));
+}
+
+void MiniAcid::setKitParameter(int handle, float value) {
+  if (handle < 0 || handle >= static_cast<int>(kitBase_.size()) || !std::isfinite(value)) return;
+  const auto& descriptor = kitParameters()[handle];
+  Parameter control = descriptor.control;
+  control.setValue(value);
+  value = std::round(control.value());
+  sceneManager_.currentScene().kitBase[descriptor.key] = value;
+  kitBase_[handle] = value;
+  applyKitValue(handle, value);
+}
+
+void MiniAcid::applyKitValue(int handle, float value) {
+  const auto& descriptor = kitParameters()[handle];
+  if (descriptor.engine != drumKitIndex() || kitLive_[handle] == value) return;
+  if (schwung606_.setKitParameter(descriptor.nativeKey, static_cast<int>(value))) {
+    kitLive_[handle] = value;
+  }
+}
+
+void MiniAcid::restoreKitBase() {
+  for (size_t handle = 0; handle < kitBase_.size(); ++handle) {
+    applyKitValue(static_cast<int>(handle), kitBase_[handle]);
+    kitAutomated_[handle] = false;
+  }
+}
+
+const AutomationLane* MiniAcid::kitAutomationLane(int handle) const {
+  for (const auto& entry : activeDrumPatternSet().kitAutomation) {
+    if (entry.handle == handle) return &entry.lane;
+  }
+  return nullptr;
+}
+
+AutomationLane* MiniAcid::editKitAutomationLane(int handle) {
+  if (handle < 0 || handle >= static_cast<int>(kitParameters().size())) return nullptr;
+  auto& entries = editActiveDrumPatternSet().kitAutomation;
+  for (auto& entry : entries) {
+    if (entry.handle == handle) return &entry.lane;
+  }
+  entries.push_back({kitParameters()[handle].key, {}, handle});
+  return &entries.back().lane;
+}
+
+void MiniAcid::applyKitAutomation(float t) {
+  if (drumKitIndex() != 5) return;
+  bool keepDecay = false;
+  for (const auto& entry : activeDrumPatternSet().kitAutomation) {
+    if (entry.handle < 0 || !entry.lane.enabled || !entry.lane.hasNodes()) continue;
+    const auto& control = kitParameters()[entry.handle].control;
+    const float value = control.min() + entry.lane.evaluate(t) * kAutomationValueScale
+                                          * (control.max() - control.min());
+    applyKitValue(entry.handle, std::round(value));
+    keepDecay = true;
+  }
+  if (!keepDecay && kitAutomated_[0]) applyKitValue(0, kitBase_[0]);
+  kitAutomated_[0] = keepDecay;
+}
+
+void MiniAcid::setSynthControl(const EngineParameter& descriptor, float value, int voice) {
+  if (&descriptor == &synthParameterDescriptor(TB303ParamId::Cutoff))
+    set303Parameter(TB303ParamId::Cutoff, value, voice);
 }
 
 void MiniAcid::destroyDrumEngine() {
@@ -1352,6 +1422,7 @@ void MiniAcid::advanceStep() {
   }
 #if !MINIACID_PERF_TEST_DISABLE_DRUM_AUTOMATION
   applyDrumAutomation(static_cast<float>(currentStepIndex));
+  applyKitAutomation(static_cast<float>(currentStepIndex));
 #endif
 
   // DEBUG: toggle drum kit every measure for testing
@@ -1506,6 +1577,7 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
         automationSampleCountdown_ = automationSampleStride_ - 1;
         applySynthAutomation(0, t);
         applySynthAutomation(1, t);
+        applyKitAutomation(t);
       } else {
         --automationSampleCountdown_;
       }
@@ -1584,7 +1656,8 @@ void MiniAcid::randomize303Pattern(int voiceIndex) {
 void MiniAcid::setParameter(MiniAcidParamId id, float value) {
   if (id == MiniAcidParamId::DrumEngine) {
     params[static_cast<int>(id)].setValue(value);
-    selectDrumEngine(params[static_cast<int>(id)].optionIndex());
+    baseKitIndex_ = params[static_cast<int>(id)].optionIndex();
+    selectDrumEngine(baseKitIndex_);
     return;
   }
   params[static_cast<int>(id)].setValue(value);
@@ -1611,7 +1684,8 @@ void MiniAcid::setParameter(MiniAcidParamId id, float value) {
 void MiniAcid::adjustParameter(MiniAcidParamId id, int steps) {
   if (id == MiniAcidParamId::DrumEngine) {
     params[static_cast<int>(id)].addSteps(steps);
-    selectDrumEngine(params[static_cast<int>(id)].optionIndex());
+    baseKitIndex_ = params[static_cast<int>(id)].optionIndex();
+    selectDrumEngine(baseKitIndex_);
     return;
   }
   params[static_cast<int>(id)].addSteps(steps);
@@ -1759,16 +1833,26 @@ void MiniAcid::upgradeAutomationOptionLanes() {
   for (auto& bank : scene.drumBanks) {
     for (auto& pattern : bank.patterns) {
       upgradeSoundLane(pattern.automation[static_cast<int>(drumId)], drumParameter(drumId), true);
+      for (auto& entry : pattern.kitAutomation) entry.handle = kitParameterHandle(entry.key);
     }
   }
 }
 
 void MiniAcid::applySceneStateFromManager() {
   setBpm(sceneManager_.getBpm());
+  const auto& values = sceneManager_.currentScene().kitBase;
+  for (size_t handle = 0; handle < kitBase_.size(); ++handle) {
+    const auto& descriptor = kitParameters()[handle];
+    Parameter control = descriptor.control;
+    auto saved = values.find(descriptor.key);
+    if (saved != values.end()) control.setValue(saved->second);
+    kitBase_[handle] = std::round(control.value());
+  }
   const std::string& drumEngineName = sceneManager_.getDrumEngineName();
   if (!drumEngineName.empty()) {
     setDrumEngine(drumEngineName);
   }
+  restoreKitBase();
   setParameter(MiniAcidParamId::DrumVolume, sceneManager_.getDrumVolume());
   setParameter(MiniAcidParamId::DrumDistortion, sceneManager_.getDrumDistortion());
   setParameter(MiniAcidParamId::DrumCompression, sceneManager_.getDrumCompression());
@@ -1825,7 +1909,7 @@ void MiniAcid::applySceneStateFromManager() {
 
 void MiniAcid::syncSceneStateToManager() {
   sceneManager_.setBpm(bpmValue);
-  sceneManager_.setDrumEngineName(drumEngineName_);
+  sceneManager_.setDrumEngineName(kDrumEngineOptions[baseKitIndex_]);
   sceneManager_.setDrumVolume(params[static_cast<int>(MiniAcidParamId::DrumVolume)].value());
   sceneManager_.setDrumDistortion(params[static_cast<int>(MiniAcidParamId::DrumDistortion)].value());
   sceneManager_.setDrumCompression(params[static_cast<int>(MiniAcidParamId::DrumCompression)].value());

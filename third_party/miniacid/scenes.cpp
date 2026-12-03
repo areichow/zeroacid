@@ -1,4 +1,5 @@
 #include "scenes.h"
+#include <cmath>
 
 #include <cstdlib>
 #include <cstring>
@@ -174,6 +175,7 @@ void clearDrumPattern(DrumPattern& pattern) {
 }
 
 void clearDrumPatternSet(DrumPatternSet& patternSet) {
+  patternSet.kitAutomation.clear();
   for (int v = 0; v < DrumPatternSet::kVoices; ++v) {
     clearDrumPattern(patternSet.voices[v]);
   }
@@ -206,6 +208,7 @@ void clearSong(Song& song) {
 }
 
 void clearSceneData(Scene& scene) {
+  scene.kitBase.clear();
   for (int b = 0; b < kBankCount; ++b) {
     for (int p = 0; p < Bank<DrumPatternSet>::kPatterns; ++p) {
       clearDrumPatternSet(scene.drumBanks[b].patterns[p]);
@@ -597,6 +600,7 @@ const char* SceneJsonObserver::pathName(Path path) {
     case Path::SynthAutomationOptions: return "SynthAutomationOptions";
     case Path::SynthAutomationNode: return "SynthAutomationNode";
     case Path::State: return "State";
+    case Path::KitBase: return "KitBase";
     case Path::SynthPatternIndex: return "SynthPatternIndex";
     case Path::SynthBankIndex: return "SynthBankIndex";
     case Path::Mute: return "Mute";
@@ -655,6 +659,8 @@ void SceneJsonObserver::onObjectStart() {
       path = Path::SynthABanks;
     } else if (parent.path == Path::Root && lastKey_ == "synthBBanks") {
       path = Path::SynthBBanks;
+    } else if (parent.path == Path::Root && lastKey_ == "kitBase") {
+      path = Path::KitBase;
     } else if (parent.path == Path::State && lastKey_ == "mute") {
       path = Path::Mute;
     }
@@ -673,7 +679,7 @@ void SceneJsonObserver::onObjectStart() {
     automationParam_ = -1;
     automationEnabled_ = true;
   } else if (path == Path::DrumAutomationLane) {
-    drumAutomationParam_ = -1;
+    drumAutomationLane_ = nullptr;
     drumAutomationEnabled_ = true;
   } else if (path == Path::SynthAutomationNode) {
     automationNodeHasX_ = false;
@@ -708,28 +714,18 @@ void SceneJsonObserver::onObjectEnd() {
         }
       }
     } else if (path == Path::DrumAutomationNode) {
-      if (drumAutomationParam_ >= 0 &&
-          drumAutomationParam_ < static_cast<int>(DrumAutomationParamId::Count) &&
-          drumAutomationNodeHasX_ && drumAutomationNodeHasY_) {
-        int bankIdx = currentIndexFor(Path::DrumBanks);
-        if (bankIdx < 0) bankIdx = 0;
-        int patternIdx = currentIndexFor(Path::DrumBank);
-        if (patternIdx >= 0 && patternIdx < Bank<DrumPatternSet>::kPatterns &&
-            bankIdx >= 0 && bankIdx < kBankCount) {
-          DrumPatternSet& patternSet = target_.drumBanks[bankIdx].patterns[patternIdx];
-          int x = clampAutomationValue(drumAutomationNodeX_, kAutomationMaxX);
-          AutomationLane& lane = patternSet.automation[drumAutomationParam_];
-          int maxY = lane.optionCount > 0 ? lane.optionCount - 1 : 255;
-          int y = clampAutomationValue(drumAutomationNodeY_, maxY);
-          if (!appendAutomationNode(lane, static_cast<uint8_t>(x), static_cast<uint8_t>(y)))
-            error_ = true;
-        }
+      if (drumAutomationLane_ && drumAutomationNodeHasX_ && drumAutomationNodeHasY_) {
+        auto& lane = *drumAutomationLane_;
+        int x = clampAutomationValue(drumAutomationNodeX_, kAutomationMaxX);
+        int y = clampAutomationValue(drumAutomationNodeY_, lane.hasOptions() ? lane.optionCount - 1 : 255);
+        if (!appendAutomationNode(lane, static_cast<uint8_t>(x), static_cast<uint8_t>(y)))
+          error_ = true;
       }
     } else if (path == Path::SynthAutomationLane) {
       automationParam_ = -1;
       automationEnabled_ = true;
     } else if (path == Path::DrumAutomationLane) {
-      drumAutomationParam_ = -1;
+      drumAutomationLane_ = nullptr;
       drumAutomationEnabled_ = true;
     }
   }
@@ -816,25 +812,10 @@ void SceneJsonObserver::onArrayEnd() {
           }
         }
       }
-    } else if (path == Path::DrumAutomationOptions) {
-      if (drumAutomationParam_ >= 0 &&
-          drumAutomationParam_ < static_cast<int>(DrumAutomationParamId::Count)) {
-        int bankIdx = currentIndexFor(Path::DrumBanks);
-        if (bankIdx < 0) bankIdx = 0;
-        int patternIdx = currentIndexFor(Path::DrumBank);
-        if (patternIdx >= 0 && patternIdx < Bank<DrumPatternSet>::kPatterns &&
-            bankIdx >= 0 && bankIdx < kBankCount) {
-          DrumPatternSet& patternSet = target_.drumBanks[bankIdx].patterns[patternIdx];
-          AutomationLane& lane = patternSet.automation[drumAutomationParam_];
-          int maxY = lane.optionCount > 0 ? lane.optionCount - 1 : 0;
-          AutomationNode* nodes = lane.nodes();
-          if (nodes) {
-            for (int i = 0; i < lane.nodeCount; ++i) {
-              if (nodes[i].y > maxY) nodes[i].y = static_cast<uint8_t>(maxY);
-            }
-          }
-        }
-      }
+    } else if (path == Path::DrumAutomationOptions && drumAutomationLane_) {
+      auto& lane = *drumAutomationLane_;
+      for (int i = 0; i < lane.nodeCount; ++i)
+        lane.nodes()[i].y = lane.clampOptionIndex(lane.nodes()[i].y);
     }
   }
   popContext();
@@ -937,25 +918,18 @@ void SceneJsonObserver::handlePrimitiveNumber(double value, bool isInteger) {
     }
     return;
   }
+  if (path == Path::KitBase) {
+    if (std::isfinite(static_cast<float>(value))) target_.kitBase[lastKey_] = static_cast<float>(value);
+    return;
+  }
   if (path == Path::DrumAutomationLane) {
     if (lastKey_ == "param") {
-      int param = static_cast<int>(value);
-      if (param < 0 || param >= static_cast<int>(DrumAutomationParamId::Count)) {
-        drumAutomationParam_ = -1;
-        return;
+      auto* pattern = drumAutomationPattern();
+      if (pattern && value >= 0 && value < static_cast<int>(DrumAutomationParamId::Count)) {
+        drumAutomationLane_ = &pattern->automation[static_cast<int>(value)];
+        drumAutomationLane_->clear();
+        drumAutomationLane_->enabled = drumAutomationEnabled_;
       }
-      drumAutomationParam_ = param;
-      int bankIdx = currentIndexFor(Path::DrumBanks);
-      if (bankIdx < 0) bankIdx = 0;
-      int patternIdx = currentIndexFor(Path::DrumBank);
-      if (patternIdx < 0 || patternIdx >= Bank<DrumPatternSet>::kPatterns ||
-          bankIdx < 0 || bankIdx >= kBankCount) {
-        drumAutomationParam_ = -1;
-        return;
-      }
-      DrumPatternSet& patternSet = target_.drumBanks[bankIdx].patterns[patternIdx];
-      patternSet.automation[drumAutomationParam_].clear();
-      patternSet.automation[drumAutomationParam_].enabled = drumAutomationEnabled_;
     }
     return;
   }
@@ -1184,18 +1158,7 @@ void SceneJsonObserver::handlePrimitiveBool(bool value) {
   }
   if (path == Path::DrumAutomationLane && lastKey_ == "enabled") {
     drumAutomationEnabled_ = value;
-    if (drumAutomationParam_ >= 0 &&
-        drumAutomationParam_ < static_cast<int>(DrumAutomationParamId::Count)) {
-      int bankIdx = currentIndexFor(Path::DrumBanks);
-      if (bankIdx < 0) bankIdx = 0;
-      int patternIdx = currentIndexFor(Path::DrumBank);
-      if (patternIdx < 0 || patternIdx >= Bank<DrumPatternSet>::kPatterns ||
-          bankIdx < 0 || bankIdx >= kBankCount) {
-        return;
-      }
-      DrumPatternSet& patternSet = target_.drumBanks[bankIdx].patterns[patternIdx];
-      patternSet.automation[drumAutomationParam_].enabled = drumAutomationEnabled_;
-    }
+    if (drumAutomationLane_) drumAutomationLane_->enabled = value;
     return;
   }
 
@@ -1239,25 +1202,23 @@ void SceneJsonObserver::onString(const std::string& value) {
     lane.setOptionLabel(optionIdx, value.c_str());
     return;
   }
-  if (path == Path::DrumAutomationOptions) {
-    if (drumAutomationParam_ < 0 ||
-        drumAutomationParam_ >= static_cast<int>(DrumAutomationParamId::Count)) {
-      return;
+  if (path == Path::DrumAutomationLane && lastKey_ == "param") {
+    if (auto* pattern = drumAutomationPattern()) {
+      pattern->kitAutomation.push_back({value, {}});
+      drumAutomationLane_ = &pattern->kitAutomation.back().lane;
+      drumAutomationLane_->enabled = drumAutomationEnabled_;
     }
-    int bankIdx = currentIndexFor(Path::DrumBanks);
-    if (bankIdx < 0) bankIdx = 0;
-    int patternIdx = currentIndexFor(Path::DrumBank);
-    if (patternIdx < 0 || patternIdx >= Bank<DrumPatternSet>::kPatterns ||
-        bankIdx < 0 || bankIdx >= kBankCount) {
-      return;
-    }
-    int optionIdx = stack_[stackSize_ - 1].index;
-    if (optionIdx < 0 || optionIdx >= kAutomationMaxOptions) return;
-    DrumPatternSet& patternSet = target_.drumBanks[bankIdx].patterns[patternIdx];
-    AutomationLane& lane = patternSet.automation[drumAutomationParam_];
-    lane.setOptionLabel(optionIdx, value.c_str());
-    return;
+  } else if (path == Path::DrumAutomationOptions && drumAutomationLane_) {
+    drumAutomationLane_->setOptionLabel(stack_[stackSize_ - 1].index, value.c_str());
   }
+}
+
+DrumPatternSet* SceneJsonObserver::drumAutomationPattern() {
+  int bank = currentIndexFor(Path::DrumBanks);
+  if (bank < 0) bank = 0;
+  int pattern = currentIndexFor(Path::DrumBank);
+  if (bank >= kBankCount || pattern < 0 || pattern >= Bank<DrumPatternSet>::kPatterns) return nullptr;
+  return &target_.drumBanks[bank].patterns[pattern];
 }
 
 void SceneJsonObserver::onObjectKey(const std::string& key) { lastKey_ = key; }

@@ -354,6 +354,7 @@ class IPage : public Container {
 
   virtual bool hasModalInput() const { return false; }
 
+  virtual const char* inputContext() const { return nullptr; }
   virtual class MultiPage* asMultiPage() { return nullptr; }
 
   virtual ~IPage() = default;
@@ -377,6 +378,9 @@ class MultiPage : public IPage {
   int pageCount() const { return static_cast<int>(pages_.size()); }
   int activePageIndex() const { return active_index_; }
   MultiPage* asMultiPage() override { return this; }
+  const char* inputContext() const override {
+    return activePage() ? activePage()->inputContext() : nullptr;
+  }
 
   bool handleEvent(UIEvent& ui_event) override {
     if (ui_event.event_type == MINIACID_APPLICATION_EVENT) {

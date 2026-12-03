@@ -5,6 +5,10 @@
 
 #include "../ui_colors.h"
 
+namespace {
+constexpr int kKitHandleOffset = static_cast<int>(DrumAutomationParamId::Count);
+}
+
 DrumPatternAutomationPage::DrumPatternAutomationPage(IGfx &gfx,
                                                      MiniAcid &mini_acid,
                                                      AudioGuard &audio_guard)
@@ -64,7 +68,7 @@ DrumPatternAutomationPage::DrumPatternAutomationPage(IGfx &gfx,
     addChild(pattern_bar_);
     std::vector<std::shared_ptr<Component>> param_options;
     auto addParamOption = [&](DrumAutomationParamId param_id, const char* label) {
-        param_ids_.push_back(param_id);
+        param_ids_.push_back(static_cast<int>(param_id));
         param_options.push_back(std::make_shared<DrumAutomationLaneLabel>(
             mini_acid_, param_id, label));
     };
@@ -75,18 +79,23 @@ DrumPatternAutomationPage::DrumPatternAutomationPage(IGfx &gfx,
     addParamOption(DrumAutomationParamId::ReverbMix, "RVB");
     addParamOption(DrumAutomationParamId::ReverbDecay, "RDEC");
     addParamOption(DrumAutomationParamId::DrumVolume, "VOL");
+    param_ids_.push_back(kKitHandleOffset);
+    param_options.push_back(std::make_shared<LabelComponent>("6W6 Kick Decay"));
     combo_box_ = std::make_shared<ComboBoxComponent>(std::move(param_options));
     combo_box_->setFocusable(true);
     addChild(combo_box_);
     AutomationLaneAccess access;
     access.isDrumKit = [](int id) { return id == static_cast<int>(DrumAutomationParamId::DrumEngine); };
     access.parameter = [this](int param_id) -> const Parameter& {
+        if (param_id >= kKitHandleOffset) return kitParameters()[param_id - kKitHandleOffset].control;
         return mini_acid_.drumParameter(static_cast<DrumAutomationParamId>(param_id));
     };
     access.lane = [this](int param_id) -> const AutomationLane* {
+        if (param_id >= kKitHandleOffset) return mini_acid_.kitAutomationLane(param_id - kKitHandleOffset);
         return mini_acid_.automationLaneDrum(static_cast<DrumAutomationParamId>(param_id));
     };
     access.editLane = [this](int param_id) -> AutomationLane* {
+        if (param_id >= kKitHandleOffset) return mini_acid_.editKitAutomationLane(param_id - kKitHandleOffset);
         return mini_acid_.editAutomationLaneDrum(static_cast<DrumAutomationParamId>(param_id));
     };
     access.currentStep = [this]() { return mini_acid_.currentStep(); };
@@ -165,10 +174,10 @@ int DrumPatternAutomationPage::bankIndexFromKey(char key) const
     }
 }
 
-DrumAutomationParamId DrumPatternAutomationPage::selectedParamId() const
+int DrumPatternAutomationPage::selectedParamId() const
 {
     if (!combo_box_ || param_ids_.empty())
-        return DrumAutomationParamId::DrumEngine;
+        return static_cast<int>(DrumAutomationParamId::DrumEngine);
     int index = combo_box_->selectedIndex();
     if (index < 0)
         index = 0;

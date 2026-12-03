@@ -1,4 +1,5 @@
 #pragma once
+#include "engine_parameters.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -161,6 +162,14 @@ public:
   int displayDrumPatternIndex() const;
   std::vector<std::string> getAvailableDrumEngines() const;
   void setDrumEngine(const std::string& engineName);
+  int drumKitIndex() const { return static_cast<int>(drum_engine_type_); }
+  float kitParameterBase(int handle) const { return kitBase_[handle]; }
+  float kitParameterLive(int handle) const { return kitLive_[handle]; }
+  void setKitParameter(int handle, float value);
+  const AutomationLane* kitAutomationLane(int handle) const;
+  AutomationLane* editKitAutomationLane(int handle);
+  void setSynthControl(const EngineParameter& descriptor, float value, int voice);
+
   std::string currentDrumEngineName() const;
   bool is9W9() const { return drum_engine_type_ == DrumEngineType::SW909; }
   bool is8W8() const { return drum_engine_type_ == DrumEngineType::SW808; }
@@ -255,6 +264,13 @@ private:
   int clampSongPosition(int position) const;
   void upgradeAutomationOptionLanes();
   void applyDrumAutomation(float t);
+  void applyKitAutomation(float t);
+  void applyKitValue(int handle, float value);
+  void restoreKitBase();
+  std::vector<float> kitBase_, kitLive_;
+  std::vector<bool> kitAutomated_;
+  int baseKitIndex_ = 0;
+
   void updateDrumDistortion(float value);
   void updateDrumCompression(float value);
   void updateDrumTransientAttack(float value);

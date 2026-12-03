@@ -356,11 +356,12 @@ class DrumSequencerMainPage : public IPage {
 
 class DrumSettingsPage : public IPage {
  public:
+  const char* inputContext() const override { return "drum_settings"; }
   DrumSettingsPage(MiniAcid& mini_acid, AudioGuard& audio_guard);
   bool handleEvent(UIEvent& ui_event) override;
   void draw(IGfx& gfx) override;
   const std::string & getTitle() const override {
-    static std::string title = "DRUM SETTINGS";
+    static std::string title = "ZEROACID DRUM BUS";
     return title;
   }
 
@@ -1131,11 +1132,55 @@ void DrumSettingsPage::withAudioGuard(const std::function<void()>& fn) {
   fn();
 }
 
+class KitControlPage : public IPage {
+ public:
+  KitControlPage(MiniAcid& engine, AudioGuard& guard, int handle)
+      : engine_(engine), guard_(guard), handle_(handle) {}
+
+  const char* inputContext() const override { return "drum_settings"; }
+  const std::string& getTitle() const override { return title_; }
+
+  bool handleEvent(UIEvent& event) override {
+    if (event.event_type != MINIACID_KEY_DOWN || event.alt || event.ctrl || event.meta ||
+        !engine_.is6W6()) return false;
+    int delta = event.key == 'a' ? 1 : event.key == 'z' ? -1 : 0;
+    if (!delta) return false;
+    const auto change = [&] {
+      engine_.setKitParameter(handle_, engine_.kitParameterBase(handle_) + delta);
+    };
+    if (guard_) guard_(change);
+    else change();
+    return true;
+  }
+
+  void draw(IGfx& gfx) override {
+    const auto bounds = getBoundaries();
+    gfx.setTextColor(COLOR_LABEL);
+    if (!engine_.is6W6()) {
+      gfx.drawText(bounds.x + 4, bounds.y + 8, "Select the 6W6 kit in Drum Bus.");
+      return;
+    }
+    const auto& control = kitParameters()[handle_].control;
+    gfx.drawText(bounds.x + 4, bounds.y + 8, control.label());
+    gfx.setTextColor(COLOR_DRUM);
+    const auto value = std::to_string(static_cast<int>(engine_.kitParameterBase(handle_)));
+    gfx.drawText(bounds.x + 112, bounds.y + 8, value.c_str());
+    gfx.drawText(bounds.x + 240, bounds.y + 8, "A / Z");
+  }
+
+ private:
+  MiniAcid& engine_;
+  AudioGuard& guard_;
+  int handle_;
+  const std::string title_ = "6W6 · Kick";
+};
+
 DrumSequencerPage::DrumSequencerPage(IGfx& gfx, MiniAcid& mini_acid, AudioGuard& audio_guard)
     : engine_(mini_acid) {
   (void)gfx;
   addPage(std::make_shared<DrumSequencerMainPage>(mini_acid, audio_guard));
   addPage(std::make_shared<DrumSettingsPage>(mini_acid, audio_guard));
+  addPage(std::make_shared<KitControlPage>(mini_acid, audio_guard, 0));
   addPage(std::make_shared<DrumPatternAutomationPage>(gfx, mini_acid, audio_guard));
 }
 
@@ -1211,9 +1256,9 @@ void DrumSequencerPage::drawHelpFrame(IGfx& gfx, int frameIndex, Rect bounds) co
   }
   switch (frameIndex) {
     case 0:
-      if (activePageIndex() == 2) {
+      if (inputContext() && std::string(inputContext()) == "automation") {
         drawHelpPageAutomation(gfx, bounds.x, bounds.y, bounds.w, bounds.h);
-      } else if (activePageIndex() == 1) {
+      } else if (inputContext()) {
         drawHelpPageDrumSettings(gfx, bounds.x, bounds.y, bounds.w, bounds.h);
       } else {
         drawHelpPageDrumPatternEdit(gfx, bounds.x, bounds.y, bounds.w, bounds.h);
