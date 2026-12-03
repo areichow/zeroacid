@@ -397,6 +397,9 @@ endif()
 
 set(MINIACID_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniacid")
 file(GLOB MINIACID_DSP_SOURCES CONFIGURE_DEPENDS "${MINIACID_SOURCE_DIR}/src/dsp/*.cpp")
+add_library(schwung_8w8 STATIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-8w8/src/dsp/w8_engine.cpp")
+set_target_properties(schwung_8w8 PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES)
+target_include_directories(schwung_8w8 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-8w8/src/dsp")
 add_library(schwung_6w6 STATIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-6w6/src/dsp/sd606_engine.cpp")
 set_target_properties(schwung_6w6 PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES)
 target_include_directories(schwung_6w6 PRIVATE
@@ -407,7 +410,7 @@ add_library(miniacid_engine STATIC
     "${MINIACID_SOURCE_DIR}/json_evented.cpp"
     "${MINIACID_SOURCE_DIR}/scenes.cpp"
 )
-target_link_libraries(miniacid_engine PUBLIC schwung_6w6)
+target_link_libraries(miniacid_engine PUBLIC schwung_6w6 schwung_8w8)
 if(NOT USE_DESKTOP)
     target_include_directories(miniacid_engine SYSTEM BEFORE PUBLIC ${CM0_MULTIARCH_INCLUDE_DIRS})
 endif()
@@ -416,6 +419,7 @@ target_include_directories(miniacid_engine PUBLIC
     "${MINIACID_SOURCE_DIR}/src/dsp"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-6w6/src/dsp"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-6w6/src/vendor/606"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/schwung-8w8/src/dsp"
 )
 
 find_package(Threads REQUIRED)

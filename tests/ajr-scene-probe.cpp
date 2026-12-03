@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
     SceneSession initial;
     MiniAcid engine(SAMPLE_RATE, &initial);
     engine.init();
-    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early", "CR-78", "6W6"}));
+    assert(engine.getAvailableDrumEngines() == (std::vector<std::string>{"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8"}));
     assert(engine.parameter303(T::Oscillator).optionCount() == 6);
     assert(engine.parameter303(T::FilterType).optionCount() == 4);
     engine.set303Parameter(T::FilterType, 3, 0);
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     assert(option(engine, T::FilterType, 0) == 2);
     assert(engine.currentDrumEngineName() == "808");
     const auto* legacyKit = engine.automationLaneDrum(D::DrumEngine);
-    assert(legacyKit->optionCount == 6);
+    assert(legacyKit->optionCount == 7);
     assert(legacyKit->evaluate(0) == 0 && legacyKit->evaluate(4) == 1);
     assert(legacyKit->evaluate(8) == 2 && legacyKit->evaluate(15) == 2);
 
@@ -303,4 +303,23 @@ int main(int argc, char** argv) {
     assert(sixEngine.is6W6());
     const auto sixPlayed = played_kits(sixEngine);
     for (int i = 0; i < 16; ++i) assert(sixPlayed[i] == (i < 8 ? "6W6" : "909"));
+    sixEngine.stop();
+    auto* eight = sixEngine.editAutomationLaneDrum(D::DrumEngine);
+    const char* sevenLabels[] = {"808", "909", "606", "808 Early", "CR-78", "6W6", "8W8"};
+    eight->clear();
+    eight->setOptions(sevenLabels, 7);
+    assert(eight->ensureCapacity(2));
+    eight->nodeCount = 2;
+    eight->nodes()[0] = {0, 6};
+    eight->nodes()[1] = {8, 5};
+    eight->enabled = true;
+    sixEngine.setDrumEngine("8W8");
+    assert(sixEngine.saveSceneAs("eightw8"));
+    assert(sixSession.flush() == SceneSession::Flush::Saved);
+    SceneSession eightSession;
+    MiniAcid eightEngine(SAMPLE_RATE, &eightSession);
+    eightEngine.init();
+    assert(eightEngine.is8W8());
+    const auto eightPlayed = played_kits(eightEngine);
+    for (int i = 0; i < 16; ++i) assert(eightPlayed[i] == (i < 8 ? "8W8" : "6W6"));
 }

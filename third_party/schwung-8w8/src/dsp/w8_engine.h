@@ -1,3 +1,4 @@
+/* Modified for the ZeroAcid port; see UPSTREAM.md and NOTICE. */
 /* Copyright (C) 2026 A Thousand Details. GPL-3.0 with additional terms: see NOTICE. */
 /*
  * w8_engine.h — 8W8 voice orchestration.
@@ -60,6 +61,8 @@ typedef struct w8_engine w8_engine_t;
 
 w8_engine_t *w8_create(float sample_rate);
 void  w8_destroy(w8_engine_t *e);
+/* ZeroAcid port: silence all voice gates without allocating or rebuilding. */
+void  w8_silence(w8_engine_t *e);
 
 /* velocity 0 is treated as a note-off and ignored (drums are one-shots). */
 void  w8_trigger(w8_engine_t *e, int voice, int velocity);

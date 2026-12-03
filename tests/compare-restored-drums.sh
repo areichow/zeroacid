@@ -12,9 +12,9 @@ done
 mkdir -p "$scratch/current/dry" "$scratch/current/master"
 render() {
   local source="$1" output="$2" flags="$3"
-  "${CXX:-c++}" -std=c++17 -O2 -I"$root/third_party/schwung-6w6/src/dsp" -I"$root/third_party/schwung-6w6/src/vendor/606" $flags -I"$source" -I"$source/src/dsp" \
+  "${CXX:-c++}" -std=c++17 -O2 -I"$root/third_party/schwung-8w8/src/dsp" -I"$root/third_party/schwung-6w6/src/dsp" -I"$root/third_party/schwung-6w6/src/vendor/606" $flags -I"$source" -I"$source/src/dsp" \
     "$root/tests/drum-audition.cpp" "$source"/src/dsp/*.cpp \
-    "$source"/{scenes,json_evented}.cpp "$root/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" -o "$scratch/audition"
+    "$source"/{scenes,json_evented}.cpp "$root/third_party/schwung-6w6/src/dsp/sd606_engine.cpp" "$root/third_party/schwung-8w8/src/dsp/w8_engine.cpp" -o "$scratch/audition"
   "$scratch/audition" "$output"
 }
 for revision in 3784740 d14fa9c current; do

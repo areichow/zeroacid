@@ -10,9 +10,9 @@ accents, mutes, effects and MIDI channel/note assignments.
 Load a beat and press **Space**. From 303A Params, press **Fn+M** four
 times to reach Drums, then **Alt+M** for Drum Settings. On a fresh visit,
 press **Fn+C** five times to focus **KIT**. **Fn+F** and **Fn+X** step
-forward and backward through **808, 909, 606, 808 Early, CR-78, 6W6**.
+forward and backward through **808, 909, 606, 808 Early, CR-78, 6W6, 8W8**.
 
-Starting on 606, four **Fn+F** presses land on 808, then one more lands
+Starting on 606, five **Fn+F** presses land on 808, then one more lands
 on 909. Another three **Fn+F** presses from 909 land on CR-78. The
 intermediate stops are the saved kit order. **Alt+L** returns to the drum
 grid. Use **Fn+Z/C** left and right, **Fn+F/X** up and down, and **Enter**
@@ -138,3 +138,20 @@ allocator overhead. These are desktop results, not a measurement on the Zero.
 Run `bash tests/compare-schwung-6w6.sh .local/schwung-6W6` for a sample-level
 comparison against the independently compiled pinned core, and
 `bash tests/check-schwung-6w6-mutes.sh` for the mute-tail regression.
+
+## 8W8 integration
+
+8W8 by A Thousand Details - https://github.com/athousanddetails/schwung-8W8
+
+ZeroAcid uses a modified port of the pinned upstream core, not the original
+product, and is not endorsed by A Thousand Details. Its eight lanes are kick,
+snare, closed hat, open hat, mid tom, high tom, rim and clap. The upstream low
+tom, three congas, claves, maracas, cowbell and cymbal are not reachable through
+the eight-lane sequencer or its MIDI assignments. Its preallocated core state
+occupies 385,512 bytes on the development desktop, excluding allocator
+overhead; no physical Zero memory measurement has been made. Sequencer velocities are 100
+and 127 for normal and accented hits; MIDI velocity is retained. The factory
+core runs before the ZeroAcid effects and bus mixer without adapter gain.
+
+Run `bash tests/compare-schwung-8w8.sh .local/schwung-8W8` for the dry
+comparison and `bash tests/check-schwung-8w8-mutes.sh` for mute behavior.
