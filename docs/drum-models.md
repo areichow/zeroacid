@@ -2,7 +2,7 @@
 
 ZeroAcid synthesizes all drum voices at the engine rate of 44,100 Hz.
 Private drum reference recordings are absent from the app and package.
-9W9 uses its upstream hi-hat, ride and crash samples. Kit selection preserves drum steps, shared
+9W9 uses Aaron Reichow’s CC0 hi-hat, ride and crash recordings. Kit selection preserves drum steps, shared
 accents, mutes, effects and MIDI channel/note assignments.
 
 ## Keyboard audition
@@ -164,20 +164,22 @@ ZeroAcid uses a modified port of the pinned upstream core, not the original
 product, and is not endorsed by A Thousand Details. The mapped voices are
 kick, snare, closed hat, open hat, mid tom, high tom, rim and clap. Upstream
 low tom, ride and crash are not reachable through the eight-lane sequencer or
-its MIDI assignments. The hats play the upstream sampled-metal files. Ordinary
+its MIDI assignments. The hats play the CC0 replacement recordings through the upstream sampled-metal path. Ordinary
 and accented sequencer velocities are 100 and 127; incoming MIDI retains its
 velocity. The factory core runs before ZeroAcid effects with no adapter gain.
 On the development desktop the core state occupies 383,704 bytes and decoded
-samples occupy another 442,196 bytes, excluding allocator overhead; this is
+samples occupy another 457,616 bytes, excluding allocator overhead; this is
 not a physical Zero measurement.
 
-The three upstream samples are loaded at startup from the installed
+The three replacement samples are loaded at startup from the installed
 `/usr/share/zeroacid/9w9/samples` directory, independent of working directory.
 The development build uses its source checkout; `ZEROACID_9W9_ASSETS` can
 override the parent directory at startup for tests. See
-[provenance](../third_party/schwung-9w9/UPSTREAM.md) for unresolved sample
-redistribution rights. Run `bash tests/compare-schwung-9w9.sh .local/schwung-9W9`
-for a dry comparison and `bash tests/check-schwung-9w9-mutes.sh` for mutes.
+[sample provenance](../third_party/schwung-9w9/samples/README.md) for the CC0
+license and conversion. The reference and adapter dry comparison uses the same
+replacement samples on both sides; it does not claim parity with upstream's
+original WAVs. Run `bash tests/compare-schwung-9w9.sh .local/schwung-9W9`
+for that comparison and `bash tests/check-schwung-9w9-mutes.sh` for mutes.
 
 ## Six-kit comparison reel
 

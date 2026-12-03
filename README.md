@@ -180,11 +180,7 @@ Details.
 9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
 
 ZeroAcid's 9W9 integration is a modified port and is not endorsed by A Thousand
-Details. See [9W9 provenance](third_party/schwung-9w9/UPSTREAM.md) for the
-unresolved sample redistribution status.
-
-
-The 9W9 `hh.wav`, `ride.wav`, and `crash.wav` files are attributed upstream
-to ER-99; their source before ER-99 and underlying rights remain unresolved.
-A package containing them is an evaluation build pending confirmation; see
-[the provenance note](third_party/schwung-9w9/UPSTREAM.md).
+Details. Its sampled-metal voices use Aaron Reichow's original CC0 recordings,
+converted to 44.1 kHz for the upstream player; see the
+[9W9 sample provenance](third_party/schwung-9w9/samples/README.md). The samples
+intentionally change the sound of those voices from upstream 9W9.

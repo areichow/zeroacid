@@ -6,13 +6,12 @@ Pinned commit: `a9e030d9bad46e3e53aafce92c7104b8e7bba47f`.
 This is a port for ZeroAcid, not the original product, and is not endorsed by
 A Thousand Details. The C11 core is modified to add per-trigger mute gates and an
 allocation-free silence operation while continuing to advance shared state. `src/dsp/` contains
-the engine and required headers; `samples/` contains the three upstream WAVs.
-The host plugin and UI are not included. See `LICENSE` and `NOTICE`.
+the engine and required headers. The host plugin and UI are not included. See
+`LICENSE` and `NOTICE` for the upstream code terms.
 
-Upstream's current [credits](https://github.com/athousanddetails/schwung-9W9#credits-and-provenance)
-identify `hh.wav`, `ride.wav`, and `crash.wav` as originating in ER-99 by
-Matthew Cieplak and say the ER-99-derived samples are GPL-3.0. The pinned
-revision lacks that explanation; the recordings' source before ER-99 and the
-underlying rights are not independently established. Treat redistribution of
-these three files as unresolved pending confirmation; do not call a package
-containing them distributable on the strength of the repository license alone.
+The upstream hi-hat, ride and crash WAVs have been replaced with original CC0
+recordings by Aaron Reichow. See `samples/README.md` and
+`samples/AJR-909-LICENSE.md` for source, conversion and licensing. The
+sampled-metal signal path is upstream 9W9; its sampled sound intentionally
+changes with these replacement recordings. The native reference and adapter
+parity test feed both implementations the same replacement samples.

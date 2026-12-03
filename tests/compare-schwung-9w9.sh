@@ -12,6 +12,8 @@ trap 'rm -rf -- "$scratch"' EXIT
   "$root/tests/schwung-9w9-parity.cpp" "$scratch/ref.o" -lm -o "$scratch/ref"
 "${CXX:-c++}" -std=c++17 -O2 -I"$port/src/dsp" -I"$root/third_party/miniacid/src/dsp" \
   "$root/tests/schwung-9w9-parity.cpp" "$scratch/port.o" -lm -o "$scratch/port"
-"$scratch/ref" "$reference/src" > "$scratch/ref.f32"
+# Both independently compiled cores receive the same user-created CC0 WAVs.
+# This compares DSP parity with the intentional replacement-sample routing.
+"$scratch/ref" "$port" > "$scratch/ref.f32"
 "$scratch/port" "$port" > "$scratch/port.f32"
 cmp "$scratch/ref.f32" "$scratch/port.f32"

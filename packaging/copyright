@@ -23,11 +23,17 @@ License: GPL-3.0-only with section 7 terms
  Modified ZeroAcid port; not endorsed by A Thousand Details. See
  8w8-license.txt and 8w8-notice.txt.
 
-Files: third_party/schwung-9w9/*
-Copyright: 2026 A Thousand Details; samples attributed upstream to ER-99 by Matthew Cieplak
-License: GPL-3.0-only with section 7 terms; sample provenance unresolved
+Files: third_party/schwung-9w9/src/*
+Copyright: 2026 A Thousand Details
+License: GPL-3.0-only with section 7 terms
  9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
  Modified ZeroAcid port; not endorsed by A Thousand Details. See
- 9w9-license.txt, 9w9-notice.txt and 9w9/UPSTREAM.md. The original recording
- source and underlying rights for hh.wav, ride.wav, and crash.wav have not been
- independently established. This package is for evaluation pending that review.
+ 9w9-license.txt and 9w9-notice.txt.
+
+Files: samples/ajr_909/* third_party/schwung-9w9/samples/*
+Copyright: Aaron Reichow
+License: CC0-1.0
+ The AJR 909 samples were created by Aaron Reichow and dedicated under
+ CC0 1.0 Universal. The installed WAVs are resampled from the supplied 192 kHz
+ recordings; see the installed 9w9/samples/README.md and AJR-909-LICENSE.md.
+ Full legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode.en
