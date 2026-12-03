@@ -103,3 +103,14 @@ python3 tests/make-drum-reels.py /tmp/za-drums-new /tmp/za-drum-reels \
 
 Keep `drum-local-review.wav` local. The synth-only reel can also be
 generated without references by omitting `--baseline` and `--samples`.
+
+For a pre-master regression capture of the revision-10 909, CR-78 and
+808 Early voices, run `bash tests/render-drum-dry.sh OUTPUT_DIRECTORY`.
+It writes mono 44,100 Hz native-endian float32 files for normal and
+accented isolated hits and a two-bar groove. The harness constructs a
+fresh kit for each file, seeds the C random generator with 78, advances
+all eight voices in lane order, and applies no master effects or gain.
+The groove uses the same trigger pattern and sample-accurate step times
+as `drum-audition.cpp`. For a neutral-effects master capture, compile
+`drum-audition.cpp` without `MINIACID_PERF_TEST_DISABLE_DRUM_FX`; the
+existing `render-drums.sh` captures the effects-bypassed master instead.
