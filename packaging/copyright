@@ -1,0 +1,33 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ZeroAcid
+Source: See README.md and the component provenance files.
+
+Files: *
+License: MIT and component licenses
+ The original ZeroAcid source retains the MIT license in zeroacid-license.txt.
+ MiniAcid and other third-party components retain their own licenses, installed
+ alongside this file. The combined executable contains GPL-3.0-only code and
+ is distributed under GPL-3.0-only, subject to the additional terms below.
+
+Files: third_party/schwung-6w6/*
+Copyright: 2026 A Thousand Details; portions 2026 Matthew Fecher / AudioKit Pro
+License: GPL-3.0-only with section 7 terms; portions MIT
+ 6W6 by A Thousand Details - https://github.com/athousanddetails/schwung-6W6
+ Modified ZeroAcid port; not endorsed by A Thousand Details. See
+ 6w6-license.txt, 6w6-notice.txt, 6w6-third-party-mit.txt and 6w6/THIRD_PARTY.md.
+
+Files: third_party/schwung-8w8/*
+Copyright: 2026 A Thousand Details
+License: GPL-3.0-only with section 7 terms
+ 8W8 by A Thousand Details - https://github.com/athousanddetails/schwung-8W8
+ Modified ZeroAcid port; not endorsed by A Thousand Details. See
+ 8w8-license.txt and 8w8-notice.txt.
+
+Files: third_party/schwung-9w9/*
+Copyright: 2026 A Thousand Details; samples attributed upstream to ER-99 by Matthew Cieplak
+License: GPL-3.0-only with section 7 terms; sample provenance unresolved
+ 9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
+ Modified ZeroAcid port; not endorsed by A Thousand Details. See
+ 9w9-license.txt, 9w9-notice.txt and 9w9/UPSTREAM.md. The original recording
+ source and underlying rights for hh.wav, ride.wav, and crash.wav have not been
+ independently established. This package is for evaluation pending that review.
