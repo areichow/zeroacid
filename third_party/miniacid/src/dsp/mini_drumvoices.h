@@ -36,6 +36,16 @@ public:
   virtual float processClap() = 0;
   virtual float processCymbal() = 0;
 
+  // Advance the complete kit once, including muted voices, for one output frame.
+  virtual float renderFrame(const bool* mutes) {
+    const float voices[] = {processKick(), processSnare(), processHat(), processOpenHat(),
+                            processMidTom(), processHighTom(), processRim(), processClap()};
+    float mix = 0.f;
+    for (int lane = 0; lane < 8; ++lane)
+      if (!mutes[lane]) mix += voices[lane];
+    return mix;
+  }
+
   virtual const Parameter& parameter(DrumParamId id) const = 0;
   virtual void setParameter(DrumParamId id, float value) = 0;
 };

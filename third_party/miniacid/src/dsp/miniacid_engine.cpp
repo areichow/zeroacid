@@ -1498,14 +1498,9 @@ void MiniAcid::generateAudioBuffer(int16_t *buffer, size_t numSamples) {
       } else {
         delay3032.process(0.0f);
       }
-      // Advance muted voices too so unmuting cannot resurrect an old hit.
-      const float drumVoices[] = {drums->processKick(), drums->processSnare(),
-          drums->processHat(), drums->processOpenHat(), drums->processMidTom(),
-          drums->processHighTom(), drums->processRim(), drums->processClap()};
       const bool drumMutes[] = {muteKick, muteSnare, muteHat, muteOpenHat, muteMidTom,
                                 muteHighTom, muteRim, muteClap};
-      for (int lane = 0; lane < NUM_DRUM_VOICES; ++lane)
-        if (!drumMutes[lane]) drumSample += drumVoices[lane];
+      drumSample = drums->renderFrame(drumMutes);
       drumSample += drumSwitchOffset_;
       lastDrumMix_ = drumSample;
       drumSwitchOffset_ = fabsf(drumSwitchOffset_) > .00001f
