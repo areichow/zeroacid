@@ -4,7 +4,7 @@ These instructions apply to Imp and anyone planning, implementing, or reviewing 
 
 ## Physical Zero testing and profiling
 
-The project owner authorizes local project agents to use the physical Zero for in-scope testing and profiling. From the workstation on the same network, connect with `ssh rev@zero` on port 22 using the workstation's existing SSH credentials. Use `rev` by default. For a profiling operation that requires elevated privileges, the owner also provides `ssh root@zero`.
+The project owner authorizes local project agents to use the physical Zero for in-scope testing and profiling. From the workstation on the same network, connect with `ssh rev@zero` on port 22 using the workstation's existing SSH credentials. Use `rev` by default. For installing a new .deb release or profiling operation that requires elevated privileges, the owner also provides `ssh root@zero`.
 
 Before marking a device check pending, try this noninteractive probe:
 
