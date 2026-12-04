@@ -1,0 +1,4 @@
+Dec 04 15:48:17 zero systemd[1307]: Started qual-before3.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid-cb11cbe-before.
+Dec 04 15:49:33 zero systemd[1307]: Stopping qual-before3.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid-cb11cbe-before...
+Dec 04 15:49:33 zero systemd[1307]: Stopped qual-before3.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid-cb11cbe-before.
+Dec 04 15:49:33 zero systemd[1307]: qual-before3.service: Consumed 1min 11.562s CPU time.

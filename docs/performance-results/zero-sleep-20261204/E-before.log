@@ -1,0 +1,4 @@
+Dec 04 15:50:59 zero systemd[1307]: Started qual-E-before.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid-cb11cbe-before.
+Dec 04 15:51:04 zero zeroacid-cb11cbe-before[2599]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 15:51:04 zero zeroacid-cb11cbe-before[2599]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 15:52:32 zero zeroacid-cb11cbe-before[2599]: Audio queue missed 0 engine frames

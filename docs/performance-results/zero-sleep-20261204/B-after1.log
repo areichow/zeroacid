@@ -1,0 +1,4 @@
+Dec 04 15:44:31 zero systemd[1307]: Started qual-after1.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid.
+Dec 04 15:45:46 zero systemd[1307]: Stopping qual-after1.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid...
+Dec 04 15:45:46 zero systemd[1307]: Stopped qual-after1.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid.
+Dec 04 15:45:46 zero systemd[1307]: qual-after1.service: Consumed 5.351s CPU time.

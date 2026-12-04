@@ -1,0 +1,7 @@
+Dec 04 15:45:46 zero systemd[1307]: Started qual-after2.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid.
+Dec 04 15:46:59 zero zeroacid[2508]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 15:46:59 zero zeroacid[2508]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 15:47:00 zero zeroacid[2508]: Audio queue missed 0 engine frames
+Dec 04 15:47:02 zero systemd[1307]: Stopping qual-after2.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid...
+Dec 04 15:47:02 zero systemd[1307]: Stopped qual-after2.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid.
+Dec 04 15:47:02 zero systemd[1307]: qual-after2.service: Consumed 5.638s CPU time.

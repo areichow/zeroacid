@@ -1,0 +1,4 @@
+Dec 04 15:56:24 zero systemd[1307]: Started qual-F-after.service - [systemd-run] /tmp/zeroacid-qualify/zeroacid.
+Dec 04 15:56:28 zero zeroacid[2711]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 15:56:28 zero zeroacid[2711]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 15:58:03 zero zeroacid[2711]: Audio queue missed 0 engine frames

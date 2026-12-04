@@ -1,0 +1,13 @@
+{
+  "file": "zeroacid-1796421544.wav",
+  "bytes": 56410156,
+  "sample_rate": 44100,
+  "frames": 28205056,
+  "duration_seconds": 639.57,
+  "rms_s16": 10373.52,
+  "peak_s16": 26213,
+  "clipped_samples": 0,
+  "zero_samples": 2983,
+  "longest_zero_run_frames": 1,
+  "longest_zero_run_ms": 0.023
+}
