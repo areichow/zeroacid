@@ -25,6 +25,11 @@
 #include <memory>
 #include <string>
 
+#if !USE_DESKTOP
+#include <chrono>
+#include <thread>
+#endif
+
 #if USE_DESKTOP
 #include "desktop_simulator_frame.h"
 #endif
@@ -249,6 +254,9 @@ int Application::run(bool reference_size) {
     logger::Logger::set_tag("zeroacid");
 
     lv_init();
+#if !USE_DESKTOP
+    lv_delay_set_cb([](uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });
+#endif
 
     AssetManager assets;
     for (const auto& root : assets.roots()) {
