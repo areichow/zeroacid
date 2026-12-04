@@ -2,6 +2,17 @@
 
 These instructions apply to Imp and anyone planning, implementing, or reviewing work in this repository.
 
+## Physical Zero testing and profiling
+
+The project owner authorizes local project agents to use the physical Zero for in-scope testing and profiling. From the workstation on the same network, connect with `ssh rev@zero` on port 22 using the workstation's existing SSH credentials. Use `rev` by default. For a profiling operation that requires elevated privileges, the owner also provides `ssh root@zero`.
+
+Before marking a device check pending, try this noninteractive probe:
+
+```sh
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5 rev@zero 'id -un && hostname && uname -m'
+```
+
+The verified response is `rev`, `zero`, `aarch64`. If the network sandbox requires approval, request it for the specific SSH operation. Report the actual connection error if the device is unavailable. Identify the build running on the device when reporting measurements, and check for another active test before starting a timed run.
 
 ## Commit each completed change
 
