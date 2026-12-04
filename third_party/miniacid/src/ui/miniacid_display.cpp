@@ -300,7 +300,7 @@ void MiniAcidDisplay::drawSplashScreen() {
   gfx_.setFont(gfx_.width() >= 280 ? GfxFont::kDinaCompact : GfxFont::kFont5x7);
   const int line = gfx_.fontHeight() + 3;
   const int top = (gfx_.height() - line * 5) / 2;
-  centerText(top, "MiniAcid", COLOR_ACCENT);
+  centerText(top, "ZeroAcid", COLOR_ACCENT);
   centerText(top + line, "[ ]  Previous / next page", COLOR_WHITE);
   centerText(top + 2 * line, "SPACE  Play / stop", COLOR_WHITE);
   centerText(top + 3 * line, "ESC  Contextual help", COLOR_WHITE);
