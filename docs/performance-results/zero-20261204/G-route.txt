@@ -1,0 +1,35 @@
+2026-12-04T11:55:27-06:00
+Server String: /run/user/1000/pulse/native
+Library Protocol Version: 35
+Server Protocol Version: 35
+Is Local: yes
+Client Index: 181
+Tile Size: 65472
+User Name: rev
+Host Name: zero
+Server Name: PulseAudio (on PipeWire 1.4.2)
+Server Version: 15.0.0
+Default Sample Specification: float32le 2ch 48000Hz
+Default Channel Map: front-left,front-right
+Default Sink: alsa_output.platform-sound.stereo-fallback
+Default Source: alsa_input.platform-sound.stereo-fallback
+174	55	173	PipeWire	s32le 1ch 44100Hz
+state: RUNNING
+owner_pid   : 1361
+trigger_time: 2465.055125463
+tstamp      : 2976.956455884
+delay       : 196
+avail       : 32572
+avail_max   : 32666
+-----
+hw_ptr      : 24572860
+appl_ptr    : 24573056
+access: MMAP_INTERLEAVED
+format: S32_LE
+subformat: STD
+channels: 2
+rate: 48000 (48000/1)
+period_size: 1024
+buffer_size: 32768
+62300
+throttled=0x0

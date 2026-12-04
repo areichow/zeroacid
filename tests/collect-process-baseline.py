@@ -35,7 +35,7 @@ def sample():
     return now, int(memory[1]) * page, threads
 
 with open(args.output, 'x', newline='') as out:
-    writer = csv.writer(out)
+    writer = csv.writer(out, lineterminator='\n')
     writer.writerow(['elapsed_s', 'interval_s', 'tid', 'thread_start_ticks', 'name', 'cpu_percent_one_core', 'process_rss_bytes'])
     start, _, previous = sample()
     last = start

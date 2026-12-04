@@ -1,0 +1,7 @@
+--- a/src/app/app.cpp
++++ b/src/app/app.cpp
+@@ -26,0 +27,2 @@
++#include <thread>
++#include <chrono>
+@@ -251,0 +254 @@
++    lv_delay_set_cb([](uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });

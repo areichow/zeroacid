@@ -1,0 +1,26 @@
+Kernel:
+Linux zero 6.18.39+rpt-rpi-v8 #1 SMP PREEMPT Debian 1:6.18.39-1+rpt1 (2026-07-29) aarch64 GNU/Linux
+CPU:
+Architecture:                            aarch64
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Model name:                              Cortex-A53
+CPU(s) scaling MHz:                      100%
+CPU max MHz:                             1000.0000
+CPU min MHz:                             600.0000
+NUMA node0 CPU(s):                       0-3
+thermal sensors:
+/sys/class/thermal/thermal_zone0 cpu-thermal
+61224
+/sys/class/thermal/thermal_zone1 bq27220-0
+45800
+governor:
+ondemand
+throttle:
+throttled=0x0
+audio:
+Server Name: PulseAudio (on PipeWire 1.4.2)
+Default Sample Specification: float32le 2ch 48000Hz
+Default Sink: alsa_output.platform-sound.stereo-fallback
+f181124f414874c502f922e90be9a555ea29dce49ae017c6c8ad7e9a896240be  /usr/bin/zeroacid
+zeroacid	0.2.1-rev13

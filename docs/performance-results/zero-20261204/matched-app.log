@@ -1,0 +1,17 @@
+Dec 04 12:14:57 zero systemd[1302]: Started zeroacid-match-stock.service - [systemd-run] /tmp/zeroacid-baseline-20261204/source-stock.
+Dec 04 12:16:31 zero source-stock[7098]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 12:16:31 zero source-stock[7098]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 12:18:16 zero source-stock[7098]: Audio queue missed 0 engine frames
+Dec 04 12:18:16 zero source-stock[7098]: [zeroacid][I][app.cpp:255] asset root: /usr/share/zeroacid
+Dec 04 12:18:16 zero source-stock[7098]: [zeroacid][I][asset_manager.cpp:160] loaded freetype font: /usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc (14)
+Dec 04 12:18:16 zero source-stock[7098]: [zeroacid][I][app.cpp:298] LVGL app started at 320x170
+Dec 04 12:18:16 zero systemd[1302]: zeroacid-match-stock.service: Consumed 3min 31.031s CPU time.
+Dec 04 12:18:37 zero systemd[1302]: Started zeroacid-match-sleep.service - [systemd-run] /tmp/zeroacid-baseline-20261204/sleep-variant.
+Dec 04 12:20:33 zero sleep-variant[7283]: [zeroacid][I][app.cpp:258] asset root: /usr/share/zeroacid
+Dec 04 12:20:33 zero sleep-variant[7283]: [zeroacid][I][asset_manager.cpp:160] loaded freetype font: /usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc (14)
+Dec 04 12:20:33 zero sleep-variant[7283]: [zeroacid][I][app.cpp:301] LVGL app started at 320x170
+Dec 04 12:20:33 zero systemd[1302]: zeroacid-match-sleep.service: Consumed 7.816s CPU time.
+active
+f181124f414874c502f922e90be9a555ea29dce49ae017c6c8ad7e9a896240be  /usr/bin/zeroacid
+56382
+throttled=0x0

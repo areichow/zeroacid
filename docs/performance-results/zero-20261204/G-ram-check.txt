@@ -1,0 +1,26 @@
+Dec 04 11:42:38 zero systemd[1302]: Started zeroacid-interaction.service - [systemd-run] /usr/bin/zeroacid.
+Dec 04 11:42:47 zero zeroacid[5574]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 11:42:47 zero zeroacid[5574]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 11:46:39 zero zeroacid[5574]: Audio queue missed 512 engine frames
+Dec 04 11:46:55 zero zeroacid[5574]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 11:46:55 zero zeroacid[5574]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 11:57:55 zero zeroacid[5574]: Audio queue missed 0 engine frames
+Dec 04 11:57:56 zero zeroacid[5574]: [zeroacid][I][app.cpp:255] asset root: /usr/share/zeroacid
+Dec 04 11:57:56 zero zeroacid[5574]: [zeroacid][I][asset_manager.cpp:160] loaded freetype font: /usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc (14)
+Dec 04 11:57:56 zero zeroacid[5574]: [zeroacid][I][app.cpp:298] LVGL app started at 320x170
+Dec 04 11:57:56 zero systemd[1302]: zeroacid-interaction.service: Consumed 17min 31.943s CPU time.
+total 56M
+-rw-rw-r-- 1 rev rev 56M Dec  4 11:57 zeroacid-1796406415.wav
+{
+  "file": "zeroacid-baseline-G-ram.wav",
+  "bytes": 58182700,
+  "sample_rate": 44100,
+  "frames": 29091328,
+  "duration_seconds": 659.667,
+  "rms_s16": 10373.85,
+  "peak_s16": 26213,
+  "clipped_samples": 0,
+  "zero_samples": 2952,
+  "longest_zero_run_frames": 1,
+  "longest_zero_run_ms": 0.023
+}

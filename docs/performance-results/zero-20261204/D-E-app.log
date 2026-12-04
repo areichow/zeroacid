@@ -1,0 +1,9 @@
+Dec 04 11:28:58 zero systemd[1302]: Started zeroacid-workload.service - [systemd-run] /usr/bin/zeroacid.
+Dec 04 11:29:53 zero zeroacid[4838]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 11:29:53 zero zeroacid[4838]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 11:41:29 zero zeroacid[4838]: Audio queue missed 512 engine frames
+Dec 04 11:41:29 zero zeroacid[4838]: [zeroacid][I][app.cpp:255] asset root: /usr/share/zeroacid
+Dec 04 11:41:29 zero zeroacid[4838]: [zeroacid][I][asset_manager.cpp:160] loaded freetype font: /usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc (14)
+Dec 04 11:41:29 zero zeroacid[4838]: [zeroacid][I][app.cpp:298] LVGL app started at 320x170
+Dec 04 11:41:29 zero systemd[1302]: zeroacid-workload.service: Consumed 13min 43.846s CPU time.
+e529a9a5574d8a18af844d54a856e983735b13324ef9ce59f4cae305885c6d65  /tmp/zeroacid-baseline-20261204/data/zeroacid/baseline-busy.adv

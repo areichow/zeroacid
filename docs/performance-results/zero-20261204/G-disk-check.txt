@@ -1,0 +1,25 @@
+Dec 04 12:00:25 zero systemd[1302]: Started zeroacid-disk.service - [systemd-run] /usr/bin/zeroacid.
+Dec 04 12:00:34 zero zeroacid[6495]: [PulseAudio] Playback actual attr: maxlength=6144, tlength=1536, prebuf=1028, minreq=512, fragsize=2048; internalPeriodSizeInFrames=384
+Dec 04 12:00:34 zero zeroacid[6495]: ZeroAcid engine: 44100 Hz, S16 mono. PulseAudio stream: 44100 Hz, 32-bit Signed Integer, 1 channels.
+Dec 04 12:11:34 zero zeroacid[6495]: Audio queue missed 2304 engine frames
+Dec 04 12:11:34 zero zeroacid[6495]: [zeroacid][I][app.cpp:255] asset root: /usr/share/zeroacid
+Dec 04 12:11:34 zero zeroacid[6495]: [zeroacid][I][asset_manager.cpp:160] loaded freetype font: /usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc (14)
+Dec 04 12:11:34 zero zeroacid[6495]: [zeroacid][I][app.cpp:298] LVGL app started at 320x170
+Dec 04 12:11:34 zero systemd[1302]: zeroacid-disk.service: Consumed 12min 51.267s CPU time.
+total 56M
+-rw-rw-r-- 1 rev rev 56M Dec  4 12:11 zeroacid-1796407234.wav
+{
+  "file": "zeroacid-baseline-G-ext4.wav",
+  "bytes": 58187820,
+  "sample_rate": 44100,
+  "frames": 29093888,
+  "duration_seconds": 659.725,
+  "rms_s16": 10373.5,
+  "peak_s16": 26213,
+  "clipped_samples": 0,
+  "zero_samples": 5350,
+  "longest_zero_run_frames": 768,
+  "longest_zero_run_ms": 17.415
+}
+recording=/home/rev/zeroacid-perf-20261204-HxqdxA/zeroacid/recordings/zeroacid-baseline-G-ext4.wav
+throttled=0x0

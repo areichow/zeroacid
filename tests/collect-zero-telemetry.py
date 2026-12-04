@@ -31,7 +31,7 @@ def read_optional(path):
         return ''
 
 with open(args.output, 'x', newline='') as out:
-    writer = csv.writer(out)
+    writer = csv.writer(out, lineterminator='\n')
     writer.writerow(['elapsed_s', 'tid', 'thread_name', 'voluntary_switches', 'involuntary_switches', 'rss_kib', 'pss_kib', 'thermal_zone0_millicelsius', 'cpu0_khz'])
     start = time.monotonic()
     while True:

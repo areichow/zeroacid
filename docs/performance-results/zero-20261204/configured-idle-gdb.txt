@@ -1,0 +1,183 @@
+[New LWP 3965]
+[New LWP 3964]
+[New LWP 3963]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000000000562984 in lv_delay_ms ()
+
+Thread 4 (Thread 0x7f9986f120 (LWP 3963) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000000000555c8c in lv_thread_sync_wait ()
+#5  0x000000000059eba4 in render_thread_cb ()
+
+Thread 3 (Thread 0x7f98e97120 (LWP 3964) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f999ce4dc in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f999d8b00 in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x000000000047e500 in platform::ExternalIo::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 2 (Thread 0x7f98687120 (LWP 3965) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x00000000004b9cf8 in platform::PatternPlayback::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 1 (Thread 0x7f9a070460 (LWP 3961) "zeroacid"):
+#0  0x0000000000562984 in lv_delay_ms ()
+#1  0x000000000040b1a4 in app::Application::run(bool) ()
+#2  0x0000000000408074 in main ()
+[Inferior 1 (process 3961) detached]
+[New LWP 3965]
+[New LWP 3964]
+[New LWP 3963]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x00000000005629a0 in lv_delay_ms ()
+
+Thread 4 (Thread 0x7f9986f120 (LWP 3963) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000000000555c8c in lv_thread_sync_wait ()
+#5  0x000000000059eba4 in render_thread_cb ()
+
+Thread 3 (Thread 0x7f98e97120 (LWP 3964) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f999ce4dc in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f999d8b00 in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x000000000047e500 in platform::ExternalIo::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 2 (Thread 0x7f98687120 (LWP 3965) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x00000000004b9cf8 in platform::PatternPlayback::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 1 (Thread 0x7f9a070460 (LWP 3961) "zeroacid"):
+#0  0x00000000005629a0 in lv_delay_ms ()
+#1  0x000000000040b1a4 in app::Application::run(bool) ()
+#2  0x0000000000408074 in main ()
+[Inferior 1 (process 3961) detached]
+[New LWP 3965]
+[New LWP 3964]
+[New LWP 3963]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000007f9a07c39c in __kernel_clock_gettime ()
+
+Thread 4 (Thread 0x7f9986f120 (LWP 3963) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000000000555c8c in lv_thread_sync_wait ()
+#5  0x000000000059eba4 in render_thread_cb ()
+
+Thread 3 (Thread 0x7f98e97120 (LWP 3964) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f999ce4dc in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f999d8b00 in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x000000000047e500 in platform::ExternalIo::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 2 (Thread 0x7f98687120 (LWP 3965) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x00000000004b9cf8 in platform::PatternPlayback::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 1 (Thread 0x7f9a070460 (LWP 3961) "zeroacid"):
+#0  0x0000007f9a07c39c in __kernel_clock_gettime ()
+#1  0x0000007f999ce384 in clock_gettime () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x000000000053c0e0 in tick_get_cb ()
+#3  0x0000000000562964 in lv_delay_ms ()
+#4  0x000000000040b1a4 in app::Application::run(bool) ()
+#5  0x0000000000408074 in main ()
+[Inferior 1 (process 3961) detached]
+[New LWP 3965]
+[New LWP 3964]
+[New LWP 3963]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000000000562988 in lv_delay_ms ()
+
+Thread 4 (Thread 0x7f9986f120 (LWP 3963) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000000000555c8c in lv_thread_sync_wait ()
+#5  0x000000000059eba4 in render_thread_cb ()
+
+Thread 3 (Thread 0x7f98e97120 (LWP 3964) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f999ce4dc in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f999d8b00 in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x000000000047e500 in platform::ExternalIo::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 2 (Thread 0x7f98687120 (LWP 3965) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x00000000004b9cf8 in platform::PatternPlayback::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 1 (Thread 0x7f9a070460 (LWP 3961) "zeroacid"):
+#0  0x0000000000562988 in lv_delay_ms ()
+#1  0x000000000040b1a4 in app::Application::run(bool) ()
+#2  0x0000000000408074 in main ()
+[Inferior 1 (process 3961) detached]
+[New LWP 3965]
+[New LWP 3964]
+[New LWP 3963]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000000000562994 in lv_delay_ms ()
+
+Thread 4 (Thread 0x7f9986f120 (LWP 3963) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000000000555c8c in lv_thread_sync_wait ()
+#5  0x000000000059eba4 in render_thread_cb ()
+
+Thread 3 (Thread 0x7f98e97120 (LWP 3964) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f999ce4dc in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f999d8b00 in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x000000000047e500 in platform::ExternalIo::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 2 (Thread 0x7f98687120 (LWP 3965) "zeroacid"):
+#0  0x0000007f9999f1e8 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000007f99992898 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000007f99992c30 in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#3  0x0000007f9999562c in pthread_cond_wait () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x00000000004b9cf8 in platform::PatternPlayback::run() ()
+#5  0x0000007f99c9b4e0 in ?? () from /lib/aarch64-linux-gnu/libstdc++.so.6
+
+Thread 1 (Thread 0x7f9a070460 (LWP 3961) "zeroacid"):
+#0  0x0000000000562994 in lv_delay_ms ()
+#1  0x000000000040b1a4 in app::Application::run(bool) ()
+#2  0x0000000000408074 in main ()
+[Inferior 1 (process 3961) detached]
