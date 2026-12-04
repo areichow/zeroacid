@@ -185,7 +185,7 @@ void MiniAcidDisplay::update() {
   }
   if (splash_active_) {
     unsigned long now = nowMillis();
-    if (now - splash_start_ms_ >= 5000UL) splash_active_ = false;
+    if (now - splash_start_ms_ >= 1200UL) splash_active_ = false;
   }
   if (splash_active_) {
     drawSplashScreen();
@@ -289,22 +289,24 @@ void MiniAcidDisplay::drawSplashScreen() {
   gfx_.startWrite();
   gfx_.clear(COLOR_BLACK);
 
-  auto centerText = [&](int y, const char* text, IGfxColor color) {
-    if (!text) return;
-    int x = (gfx_.width() - textWidth(gfx_, text)) / 2;
-    if (x < 0) x = 0;
-    gfx_.setTextColor(color);
-    gfx_.drawText(x, y, text);
-  };
+  // A small sequencer motif echoes the instrument without delaying startup.
+  const int cx = gfx_.width() / 2;
+  const int cy = gfx_.height() / 2;
+  const int barWidth = 8;
+  const int gap = 4;
+  const int bars[] = {6, 13, 9, 20, 12, 16, 7, 11};
+  const IGfxColor colors[] = {COLOR_BASS_A, COLOR_BASS_B, COLOR_DRUM, COLOR_PLAY};
+  const int left = cx - (8 * barWidth + 7 * gap) / 2;
+  for (int i = 0; i < 8; ++i) {
+    gfx_.fillRect(left + i * (barWidth + gap), cy - 20 - bars[i],
+                  barWidth, bars[i], colors[i % 4]);
+  }
+  gfx_.fillRect(left, cy - 17, 8 * barWidth + 7 * gap, 1, COLOR_DIVIDER);
 
-  gfx_.setFont(gfx_.width() >= 280 ? GfxFont::kDinaCompact : GfxFont::kFont5x7);
-  const int line = gfx_.fontHeight() + 3;
-  const int top = (gfx_.height() - line * 5) / 2;
-  centerText(top, "ZeroAcid", COLOR_ACCENT);
-  centerText(top + line, "[ ]  Previous / next page", COLOR_WHITE);
-  centerText(top + 2 * line, "SPACE  Play / stop", COLOR_WHITE);
-  centerText(top + 3 * line, "ESC  Contextual help", COLOR_WHITE);
-  centerText(top + 4 * line, "CTRL+Q  Exit to launcher", COLOR_WHITE);
+  gfx_.setFont(gfx_.width() >= 280 ? GfxFont::kDinaBold : GfxFont::kFont5x7);
+  const char* title = "ZeroAcid";
+  gfx_.setTextColor(COLOR_TEXT);
+  gfx_.drawText(cx - gfx_.textWidth(title) / 2, cy - 4, title);
 
   gfx_.flush();
   gfx_.endWrite();
