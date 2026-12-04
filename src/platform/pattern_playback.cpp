@@ -3,6 +3,7 @@
 
 #include "pattern.h"
 #include "master_recording.h"
+#include "performance_trace.h"
 
 #include <algorithm>
 #include <array>
@@ -49,8 +50,23 @@ public:
     }
 
     void pop(int16_t* samples, uint32_t frames) {
+#ifdef ZEROACID_PERF_TRACE
+        performance_trace::Scope callback_time(performance_trace::Callback);
+        performance_trace::value(performance_trace::QueueDepth, write_.load(std::memory_order_acquire) - read_.load(std::memory_order_relaxed));
+#endif
         const auto read = read_.load(std::memory_order_relaxed);
         const auto count = std::min(frames, write_.load(std::memory_order_acquire) - read);
+#ifdef ZEROACID_PERF_TRACE
+        auto& trace = performance_trace::samples;
+        ++trace.callbacks;
+        const auto missing = frames - count;
+        trace.missing_frames += missing;
+        if (missing) {
+            if (!trace.first_missing_callback) trace.first_missing_callback = trace.callbacks;
+            trace.last_missing_callback = trace.callbacks;
+        }
+        performance_trace::value(performance_trace::MissingFrames, missing);
+#endif
         for (uint32_t i = 0; i < count; ++i) samples[i] = data_[(read + i) % kCapacity];
         std::fill(samples + count, samples + frames, 0);
         missing_frames_ += frames - count;
@@ -244,6 +260,9 @@ void PatternPlayback::run() {
         AudioQueue queue(recording_, pattern_.midi);
         std::array<int16_t, block_frames> block{};
         const auto fill = [&] {
+#ifdef ZEROACID_PERF_TRACE
+            performance_trace::Scope fill_time(performance_trace::QueueFill);
+#endif
             for (uint32_t i = 0; i < target_frames / block_frames; ++i) {
                 if (queue.queued_for_producer() > target_frames - block_frames ||
                     !pattern_.try_render(block.data(), block.size())) break;

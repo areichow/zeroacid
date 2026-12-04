@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "master_recording.h"
+#include "performance_trace.h"
 
 #include "data_home.h"
 #include "wav_pcm.h"
@@ -45,7 +46,13 @@ void MasterRecording::capture(const int16_t* samples, uint32_t frames) {
     if (state_.load() == State::Active) {
         const uint32_t write = write_.load(std::memory_order_relaxed);
         const uint32_t used = write - read_.load(std::memory_order_acquire);
+#ifdef ZEROACID_PERF_TRACE
+        performance_trace::value(performance_trace::RecorderDepth, used + frames);
+#endif
         if (frames > kCapacity - used) {
+#ifdef ZEROACID_PERF_TRACE
+            ++performance_trace::samples.recorder_overflows;
+#endif
             overflow_.store(true, std::memory_order_release);
             stop();
         } else {

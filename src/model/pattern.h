@@ -3,6 +3,7 @@
 
 #include "miniacid_engine.h"
 #include "midi_timeline.h"
+#include "../platform/performance_trace.h"
 
 #include <mutex>
 
@@ -20,7 +21,14 @@ public:
     // pointers into the engine. The DSP producer skips a busy lock.
     template <typename Action>
     decltype(auto) with_engine(Action action) {
+#ifdef ZEROACID_PERF_TRACE
+        const auto before = performance_trace::Clock::now();
+#endif
         std::lock_guard lock(mutex_);
+#ifdef ZEROACID_PERF_TRACE
+        performance_trace::elapsed(performance_trace::LockWait, before);
+        performance_trace::Scope hold(performance_trace::LockHold);
+#endif
         return action(engine_);
     }
     MidiTimeline midi;

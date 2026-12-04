@@ -2,6 +2,7 @@
 #include "editor_screen.h"
 
 #include "theme.h"
+#include "../../platform/performance_trace.h"
 
 #include <algorithm>
 #include <chrono>
@@ -43,6 +44,9 @@ void EditorScreen::build_content(lv_obj_t* content) {
 }
 
 void EditorScreen::draw() {
+#ifdef ZEROACID_PERF_TRACE
+    performance_trace::Scope draw_time(performance_trace::UiDraw);
+#endif
     if (overlay_) {
         overlay_(*gfx_);
         gfx_->endWrite();
